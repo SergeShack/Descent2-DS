@@ -1,0 +1,28 @@
+diff --git a/common/include/ogl_extensions.h b/common/include/ogl_extensions.h
+index 5b704909c..8b00687bf 100644
+--- a/common/include/ogl_extensions.h
++++ b/common/include/ogl_extensions.h
+@@ -11,6 +11,8 @@
+ 
+ #pragma once
+ 
++#include "dxxsconf.h"
++
+ #include <cstdint>
+ 
+ #if defined(__APPLE__) && defined(__MACH__)
+diff --git a/similar/arch/ogl/gr.cpp b/similar/arch/ogl/gr.cpp
+index cca26622a..d9863ab6c 100644
+--- a/similar/arch/ogl/gr.cpp
++++ b/similar/arch/ogl/gr.cpp
+@@ -56,8 +56,10 @@
+ #else
+ #if DXX_USE_OGLES
+ #include <EGL/egl.h>
++#ifndef __ANDROID__
+ #include <X11/Xlib.h>
+ #include <X11/Xutil.h>
++#endif
+ #include <SDL_syswm.h>
+ #endif
+ #endif

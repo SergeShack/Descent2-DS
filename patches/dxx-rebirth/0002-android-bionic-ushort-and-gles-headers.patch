@@ -1,0 +1,37 @@
+diff -ruN a/common/include/3d.h b/common/include/3d.h
+--- a/common/include/3d.h
++++ b/common/include/3d.h
+@@ -39,6 +39,8 @@
+ #if DXX_USE_OGL
+ #if defined(__APPLE__) && defined(__MACH__)
+ #include <OpenGL/gl.h>
++#elif DXX_USE_OGLES
++#include <GLES/gl.h>
+ #else
+ #include <GL/gl.h>
+ #endif
+diff -ruN a/common/include/ogl_extensions.h b/common/include/ogl_extensions.h
+--- a/common/include/ogl_extensions.h
++++ b/common/include/ogl_extensions.h
+@@ -15,6 +15,8 @@
+ 
+ #if defined(__APPLE__) && defined(__MACH__)
+ #include <OpenGL/gl.h>
++#elif DXX_USE_OGLES
++#include <GLES/gl.h>
+ #else
+ #include <GL/gl.h>
+ #endif
+diff -ruN a/common/include/pstypes.h b/common/include/pstypes.h
+--- a/common/include/pstypes.h
++++ b/common/include/pstypes.h
+@@ -28,6 +28,9 @@
+ #if defined(_WIN32) || defined(macintosh)
+ typedef unsigned short ushort;
+ typedef unsigned int uint;
++#elif defined(__ANDROID__)
++// bionic has uint but not ushort
++typedef unsigned short ushort;
+ #endif
+ 
+ #if defined(_WIN32) || defined(__sun__) // platforms missing (u_)int??_t

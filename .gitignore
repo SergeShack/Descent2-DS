@@ -1,7 +1,14 @@
-third_party/
+app/build/
+app/.cxx/
+build/
+.gradle/
+local.properties
 logs/
-probe/.gradle/
-probe/build/
+out/
 probe/app/build/
 probe/app/.cxx/
+probe/build/
+probe/.gradle/
 probe/local.properties
+third_party/
+tools-local/

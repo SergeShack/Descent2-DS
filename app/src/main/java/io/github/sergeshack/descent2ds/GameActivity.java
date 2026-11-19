@@ -1,0 +1,66 @@
+package io.github.sergeshack.descent2ds;
+
+import android.content.res.Configuration;
+import android.os.Bundle;
+import android.system.Os;
+import android.util.Log;
+
+import org.libsdl.app.SDLActivity;
+
+/** D2X-Rebirth on the top screen (SDL2, GLES 1.x). Stage 1: single screen. */
+public class GameActivity extends SDLActivity {
+    private DualScreen dual;
+    private boolean stopped;
+
+    @Override protected String[] getLibraries() {
+        return new String[] { "SDL2", "SDL2_mixer", "main" };
+    }
+
+    @Override protected void onCreate(Bundle savedInstanceState) {
+        try {
+            // Pads go through Android's input path; SDL 2.30's hidapi throws on Android 14+
+            // (RECEIVER_EXPORTED) and is not needed.
+            Os.setenv("SDL_JOYSTICK_HIDAPI", "0", true);
+            // Stage 2: the bottom window may hold focus on the other display.
+            Os.setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", true);
+        } catch (Exception e) {
+            Log.e(DualScreen.TAG, "setenv failed", e);
+        }
+        super.onCreate(savedInstanceState);
+        dual = new DualScreen(this);
+        Log.e(DualScreen.TAG, "GameActivity on display " + getWindowManager().getDefaultDisplay().getDisplayId()
+                + ", files dir " + getExternalFilesDir(null));
+    }
+
+    @Override protected void onStart() {
+        super.onStart();
+        stopped = false;
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        dual.returnToGameDisplayIfMoved("resume");
+        getWindow().getDecorView().post(() -> dual.ensureCompanion("resume", stopped));
+    }
+
+    @Override protected void onPause() {
+        Log.e(DualScreen.TAG, "GameActivity paused");
+        super.onPause();
+    }
+
+    @Override protected void onStop() {
+        super.onStop();
+        stopped = true;
+    }
+
+    @Override public void onConfigurationChanged(Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        dual.returnToGameDisplayIfMoved("configuration");
+        getWindow().getDecorView().post(() -> dual.ensureCompanion("configuration", stopped));
+    }
+
+    @Override public void onWindowFocusChanged(boolean hasFocus) {
+        Log.e(DualScreen.TAG, "GameActivity focus=" + hasFocus);
+        super.onWindowFocusChanged(hasFocus);
+    }
+}

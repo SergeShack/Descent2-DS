@@ -1,0 +1,29 @@
+diff --git a/similar/misc/physfsx.cpp b/similar/misc/physfsx.cpp
+index 9e930b12a..924da9b01 100644
+--- a/similar/misc/physfsx.cpp
++++ b/similar/misc/physfsx.cpp
+@@ -55,6 +55,10 @@ static void add_data_directory_to_search_path()
+ 
+ }
+ 
++#ifdef __ANDROID__
++#include <SDL_system.h>
++#endif
++
+ namespace dsx {
+ 
+ #if DXX_ENABLE_ENVIRONMENT_VARIABLE_DXX_REBIRTH_HOME
+@@ -178,7 +182,13 @@ static void setup_osx_resource_path()
+ // The user directory is searched first.
+ bool PHYSFSX_init(int argc, char *argv[])
+ {
++#ifdef __ANDROID__
++	/* PhysFS >= 3.1 on Android reads argv0 as a PHYSFS_AndroidInit. */
++	PHYSFS_AndroidInit android_init{SDL_AndroidGetJNIEnv(), SDL_AndroidGetActivity()};
++	if (!PHYSFS_init(reinterpret_cast<const char *>(&android_init)))
++#else
+ 	if (!PHYSFS_init(argv[0]))
++#endif
+ 		Error("Failed to init PhysFS: %s", PHYSFS_getLastError());
+ 	PHYSFS_permitSymbolicLinks(1);
+ 	const auto base_dir{PHYSFS_getBaseDir()};

@@ -1,0 +1,126 @@
+/*
+ * Descent2-DS Android entry point (SDL_main).
+ *
+ * Paths, all inside the app's external files dir (getExternalFilesDir(null),
+ * no storage permission needed, reachable over USB / adb):
+ *   <files>/data/   game data: descent2.hog, descent2.ham, *.pig, *.s11, *.s22, movies
+ *   <files>/user/   D2X_REBIRTH_HOME: descent.cfg, pilots, saves
+ *
+ * Without descent2.hog (or d2demo.hog) in data/, a message box says where to
+ * put the files and the app exits, instead of the engine's desktop-path error.
+ * On first run descent.cfg is seeded with the top screen's resolution.
+ *
+ * The engine's main() is compiled as d2x_engine_main() (see CMakeLists.txt).
+ */
+#include <SDL.h>
+#include <android/log.h>
+#include <dirent.h>
+#include <strings.h>
+#include <sys/stat.h>
+#include <cstdio>
+#include <cstdlib>
+#include <string>
+#include <vector>
+
+int d2x_engine_main(int argc, char *argv[]);
+
+#define TAG "D2DS"
+#define LOG(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__) /* Duo Lite user build keeps E only */
+
+static bool dir_has(const std::string &dir, std::initializer_list<const char *> names, std::string *found = nullptr)
+{
+	DIR *d = opendir(dir.c_str());
+	if (!d)
+		return false;
+	bool hit = false;
+	while (dirent *e = readdir(d)) {
+		for (const char *n : names)
+			if (!strcasecmp(e->d_name, n)) {
+				hit = true;
+				if (found)
+					*found = e->d_name;
+			}
+	}
+	closedir(d);
+	return hit;
+}
+
+static void write_if_missing(const std::string &path, const char *text)
+{
+	struct stat st;
+	if (stat(path.c_str(), &st) == 0)
+		return;
+	if (FILE *f = fopen(path.c_str(), "w")) {
+		fputs(text, f);
+		fclose(f);
+		LOG("wrote %s", path.c_str());
+	}
+}
+
+static const char data_readme[] =
+	"Descent 2 game data goes in this folder.\n"
+	"\n"
+	"From a Descent 2 installation (CD, GOG or Steam) copy:\n"
+	"  descent2.hog  descent2.ham  descent2.s11  descent2.s22\n"
+	"  alien1.pig  alien2.pig  fire.pig  groupa.pig  ice.pig  water.pig\n"
+	"Optional: the movies (*.mvl) and the music. File name case does not matter.\n"
+	"The shareware d2demo.hog / d2demo.pig / d2demo.ham also work.\n";
+
+/* SDL.h turns this into SDL_main, which SDLActivity looks up with dlsym: keep it exported. */
+__attribute__((visibility("default"))) int main(int argc, char *argv[])
+{
+	const char *ext = SDL_AndroidGetExternalStoragePath();
+	if (!ext) {
+		LOG("no external files dir: %s", SDL_GetError());
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_ERROR, "Descent 2", "The app's storage folder is not available.", nullptr);
+		return 1;
+	}
+	const std::string base = ext;
+	const std::string data = base + "/data";
+	const std::string user = base + "/user/";
+	mkdir(data.c_str(), 0775);
+	mkdir(user.c_str(), 0775);
+	setenv("D2X_REBIRTH_HOME", user.c_str(), 1);
+	write_if_missing(data + "/README.txt", data_readme);
+
+	SDL_DisplayMode dm{};
+	int w = 1920, h = 1080;
+	if (SDL_GetDesktopDisplayMode(0, &dm) == 0 && dm.w > 0 && dm.h > 0) {
+		w = dm.w > dm.h ? dm.w : dm.h;   /* landscape */
+		h = dm.w > dm.h ? dm.h : dm.w;
+	}
+	{
+		int a = w, b = h;
+		while (b) { const int t = a % b; a = b; b = t; }
+		char cfg[256];
+		snprintf(cfg, sizeof cfg, "ResolutionX=%d\nResolutionY=%d\nAspectX=%d\nAspectY=%d\nWindowMode=0\nVSync=1\n",
+		         w, h, h / a, w / a);
+		write_if_missing(user + "descent.cfg", cfg);
+	}
+	LOG("data dir %s, user dir %s, screen %dx%d", data.c_str(), user.c_str(), w, h);
+
+	std::string hog;
+	if (!dir_has(data, {"descent2.hog", "d2demo.hog"}, &hog)) {
+		LOG("no descent2.hog / d2demo.hog in %s", data.c_str());
+		const std::string msg =
+			"Descent 2 game files were not found.\n\n"
+			"Copy descent2.hog, descent2.ham, the *.pig files and descent2.s11 / .s22 "
+			"from your Descent 2 installation into:\n\n" + data +
+			"\n\n(see README.txt there), then start the game again.";
+		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Descent 2: game data missing", msg.c_str(), nullptr);
+		return 0;
+	}
+	LOG("found %s, starting D2X-Rebirth", hog.c_str());
+
+	std::vector<char *> args;
+	args.push_back(argv[0]);
+	static std::string hogdir_flag = "-hogdir";
+	args.push_back(hogdir_flag.data());
+	args.push_back(const_cast<char *>(data.c_str()));
+	for (int i = 1; i < argc; i++)
+		args.push_back(argv[i]);
+	args.push_back(nullptr);
+	const int rc = d2x_engine_main(static_cast<int>(args.size() - 1), args.data());
+	LOG("D2X-Rebirth returned %d", rc);
+	return rc;
+}
