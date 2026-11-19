@@ -27,16 +27,16 @@ final class BottomSurface implements SurfaceHolder.Callback, View.OnTouchListene
     }
 
     @Override public void surfaceCreated(SurfaceHolder h) {
-        Log.i(Probe.TAG, "BOTTOM surfaceCreated (" + who + ")");
+        Log.e(Probe.TAG, "BOTTOM surfaceCreated (" + who + ")");
     }
 
     @Override public void surfaceChanged(SurfaceHolder h, int format, int w, int hh) {
-        Log.i(Probe.TAG, "BOTTOM surfaceChanged (" + who + ") " + w + "x" + hh + " format=" + format);
+        Log.e(Probe.TAG, "BOTTOM surfaceChanged (" + who + ") " + w + "x" + hh + " format=" + format);
         Probe.bottomSurfaceChanged(h.getSurface(), w, hh, who);
     }
 
     @Override public void surfaceDestroyed(SurfaceHolder h) {
-        Log.i(Probe.TAG, "BOTTOM surfaceDestroyed (" + who + ")");
+        Log.e(Probe.TAG, "BOTTOM surfaceDestroyed (" + who + ")");
         Probe.bottomSurfaceDestroyed(who);
     }
 
@@ -44,7 +44,7 @@ final class BottomSurface implements SurfaceHolder.Callback, View.OnTouchListene
         int a = e.getActionMasked();
         float nx = e.getX() / Math.max(1, v.getWidth()), ny = e.getY() / Math.max(1, v.getHeight());
         if (a != MotionEvent.ACTION_MOVE || (moves++ % 20) == 0)
-            Log.i(Probe.TAG, "BOTTOM touch " + MotionEvent.actionToString(a) + " x=" + e.getX() + " y=" + e.getY()
+            Log.e(Probe.TAG, "BOTTOM touch " + MotionEvent.actionToString(a) + " x=" + e.getX() + " y=" + e.getY()
                 + " n=(" + String.format("%.3f,%.3f", nx, ny) + ") pointers=" + e.getPointerCount()
                 + " (" + who + ")");
         Probe.bottomTouch(nx, ny, a, e.getPointerCount());

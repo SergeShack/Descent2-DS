@@ -13,7 +13,7 @@ public class LauncherActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Display here = getWindowManager().getDefaultDisplay();
-        Log.i(Probe.TAG, "launcher on display " + here.getDisplayId() + ", starting probe on 0");
+        Log.e(Probe.TAG, "launcher on display " + here.getDisplayId() + ", starting probe on 0");
         Intent i = new Intent(this, ProbeActivity.class).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
         if (getIntent().getExtras() != null) i.putExtras(getIntent().getExtras());
         try {

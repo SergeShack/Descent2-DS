@@ -22,7 +22,7 @@ final class BottomPresentation extends Presentation {
 
     @Override public boolean dispatchKeyEvent(KeyEvent e) {
         if (Probe.isPad(e.getSource()))
-            Log.w(Probe.TAG, "PAD key reached the BOTTOM presentation: " + Probe.key(e));
+            Log.e(Probe.TAG, "PAD key reached the BOTTOM presentation: " + Probe.key(e));
         return super.dispatchKeyEvent(e);
     }
 }

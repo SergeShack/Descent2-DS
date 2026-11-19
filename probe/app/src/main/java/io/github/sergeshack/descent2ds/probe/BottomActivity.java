@@ -36,7 +36,7 @@ public class BottomActivity extends Activity {
                 | WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL);
         setContentView(BottomSurface.create(this, "activity"));
         immersive();
-        Log.i(Probe.TAG, "BOTTOM activity created on display " + getWindowManager().getDefaultDisplay().getDisplayId());
+        Log.e(Probe.TAG, "BOTTOM activity created on display " + getWindowManager().getDefaultDisplay().getDisplayId());
     }
 
     @Override protected void onDestroy() {
@@ -50,7 +50,7 @@ public class BottomActivity extends Activity {
 
     @Override public void onWindowFocusChanged(boolean has) {
         super.onWindowFocusChanged(has);
-        Log.i(Probe.TAG, "BOTTOM activity focus=" + has);
+        Log.e(Probe.TAG, "BOTTOM activity focus=" + has);
         if (has) {
             immersive();
             if (!dropped) {
@@ -68,7 +68,7 @@ public class BottomActivity extends Activity {
         }
         try {
             getWindow().addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE);
-            Log.i(Probe.TAG, "BOTTOM activity now FLAG_NOT_FOCUSABLE (anchor added)");
+            Log.e(Probe.TAG, "BOTTOM activity now FLAG_NOT_FOCUSABLE (anchor added)");
         } catch (RuntimeException e) {
             dropped = false;
             Log.e(Probe.TAG, "BOTTOM could not drop focusability", e);
@@ -103,7 +103,7 @@ public class BottomActivity extends Activity {
 
     @Override public boolean dispatchGenericMotionEvent(MotionEvent e) {
         if (Probe.isPad(e.getSource())) {
-            Log.w(Probe.TAG, "PAD motion reached the BOTTOM " + "activity" + " src=0x" + Integer.toHexString(e.getSource()));
+            Log.e(Probe.TAG, "PAD motion reached the BOTTOM " + "activity" + " src=0x" + Integer.toHexString(e.getSource()));
         }
         return super.dispatchGenericMotionEvent(e);
     }
@@ -111,7 +111,7 @@ public class BottomActivity extends Activity {
     /** Pad keys that land on the bottom screen: log (focus leak) and hand to SDL. */
     private boolean relay(KeyEvent e, String where) {
         if (!Probe.isPad(e.getSource())) return false;
-        Log.w(Probe.TAG, "PAD key reached the BOTTOM " + where + ": " + Probe.key(e));
+        Log.e(Probe.TAG, "PAD key reached the BOTTOM " + where + ": " + Probe.key(e));
         try {
             int r = e.getAction() == KeyEvent.ACTION_DOWN
                     ? SDLControllerManager.onNativePadDown(e.getDeviceId(), e.getKeyCode())

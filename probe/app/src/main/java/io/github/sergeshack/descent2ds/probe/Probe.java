@@ -69,7 +69,7 @@ final class Probe {
         Display[] pres = dm.getDisplays(DisplayManager.DISPLAY_CATEGORY_PRESENTATION);
         StringBuilder presIds = new StringBuilder();
         for (Display p : pres) presIds.append(p.getDisplayId()).append(' ');
-        Log.i(TAG, "DISPLAY list (" + why + "): " + all.length + " displays, PRESENTATION category: [" + presIds.toString().trim() + "]");
+        Log.e(TAG, "DISPLAY list (" + why + "): " + all.length + " displays, PRESENTATION category: [" + presIds.toString().trim() + "]");
         for (Display d : all) {
             Point real = new Point();
             d.getRealSize(real);
@@ -80,7 +80,7 @@ final class Probe {
             for (Display.Mode sm : d.getSupportedModes())
                 modes.append(sm.getPhysicalWidth()).append('x').append(sm.getPhysicalHeight())
                      .append('@').append(Math.round(sm.getRefreshRate())).append(' ');
-            Log.i(TAG, "DISPLAY id=" + d.getDisplayId()
+            Log.e(TAG, "DISPLAY id=" + d.getDisplayId()
                     + " name=\"" + d.getName() + "\""
                     + " flags=" + flags(d.getFlags())
                     + " type=" + type(d)
@@ -91,7 +91,7 @@ final class Probe {
                     + " rotation=" + d.getRotation()
                     + " state=" + d.getState()
                     + " valid=" + d.isValid());
-            Log.i(TAG, "DISPLAY raw id=" + d.getDisplayId() + ": " + d);
+            Log.e(TAG, "DISPLAY raw id=" + d.getDisplayId() + ": " + d);
         }
     }
 
