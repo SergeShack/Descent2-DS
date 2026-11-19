@@ -1,0 +1,7 @@
+third_party/
+logs/
+probe/.gradle/
+probe/build/
+probe/app/build/
+probe/app/.cxx/
+probe/local.properties

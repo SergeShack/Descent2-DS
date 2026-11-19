@@ -1,0 +1,47 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-feature android:glEsVersion="0x00010001" />
+    <uses-feature android:name="android.hardware.touchscreen" android:required="false" />
+    <uses-feature android:name="android.hardware.gamepad" android:required="false" />
+    <uses-feature android:name="android.hardware.bluetooth" android:required="false" />
+    <uses-feature android:name="android.hardware.usb.host" android:required="false" />
+    <uses-permission android:name="android.permission.VIBRATE" />
+
+    <application android:label="D2DS probe"
+        android:theme="@android:style/Theme.DeviceDefault.NoActionBar.Fullscreen"
+        android:hasCode="true"
+        android:extractNativeLibs="false">
+
+        <!-- Icon entry: starts the probe on the top screen (display 0) and goes,
+             since SDLActivity cannot move displays once its thread runs. -->
+        <activity android:name=".LauncherActivity"
+            android:theme="@android:style/Theme.NoDisplay"
+            android:taskAffinity="io.github.sergeshack.descent2ds.probe.launcher"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+        </activity>
+
+        <!-- Top screen: SDL2 + GLES 1.x. -->
+        <activity android:name=".ProbeActivity"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:screenOrientation="sensorLandscape"
+            android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:exported="false" />
+
+        <!-- Bottom screen, fallback path: an Activity of its own task on that display. -->
+        <activity android:name=".BottomActivity"
+            android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:launchMode="singleInstance"
+            android:taskAffinity="io.github.sergeshack.descent2ds.probe.bottom"
+            android:excludeFromRecents="true"
+            android:resizeableActivity="true"
+            android:exported="false" />
+    </application>
+</manifest>
