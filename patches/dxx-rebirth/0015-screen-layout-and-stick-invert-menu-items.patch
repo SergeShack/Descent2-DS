@@ -1,0 +1,88 @@
+diff --git a/similar/main/kconfig.cpp b/similar/main/kconfig.cpp
+index e5b121ce6..667226499 100644
+--- a/similar/main/kconfig.cpp
++++ b/similar/main/kconfig.cpp
+@@ -2097,3 +2097,18 @@ void kc_set_controls()
+ 	for (auto &&[kcm, setting] : zip(kcm_rebirth, PlayerCfg.KeySettingsRebirth))
+ 		kcm.oldvalue = kcm.value = setting;
+ }
++
++#if DXX_USE_GYRO && DXX_MAX_JOYSTICKS
++/* Descent2-DS: "Invert Y (stick)" in the Controls menu. The same setting as
++ * the Y/N of "Pitch U/D" in Customize Joystick; saved with the player file. */
++bool d2ds_stick_invert_pitch()
++{
++	return PlayerCfg.KeySettings.Joystick[dxx_kconfig_ui_kc_joystick_invert_pitch] == 1;
++}
++
++void d2ds_stick_set_invert_pitch(const bool invert)
++{
++	PlayerCfg.KeySettings.Joystick[dxx_kconfig_ui_kc_joystick_invert_pitch] = invert;
++	kcm_joystick[dxx_kconfig_ui_kc_joystick_invert_pitch].value = kcm_joystick[dxx_kconfig_ui_kc_joystick_invert_pitch].oldvalue = invert;
++}
++#endif
+diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
+index 65ae80500..59776013e 100644
+--- a/similar/main/menu.cpp
++++ b/similar/main/menu.cpp
+@@ -104,6 +104,14 @@ bool d2ds_gyro_menu_enabled();
+ int d2ds_gyro_menu_sensitivity();
+ bool d2ds_gyro_menu_invert_pitch();
+ void d2ds_gyro_menu_set(bool enabled, int sensitivity, bool invert_pitch);
++bool d2ds_stick_invert_pitch();
++void d2ds_stick_set_invert_pitch(bool invert);
++#endif
++#if DXX_USE_SECOND_SCREEN
++/* Descent2-DS screen layout (second_screen_draw.cpp): 0 = full view on top,
++ * status bar on the bottom; 1 = cockpit on top, map only on the bottom. */
++int d2ds_layout();
++void d2ds_set_layout(int layout);
+ #endif
+ 
+ namespace dcx {
+@@ -1661,6 +1669,7 @@ static void input_config_joystick()
+ 	DXX_MENUITEM(VERB, CHECK, "Gyro aiming (R3 toggles)", opt_ic_gyro, d2ds_gyro_menu_enabled())	\
+ 	DXX_MENUITEM(VERB, SLIDER, "Gyro sensitivity 50-300%", opt_ic_gyro_sens, std::clamp((d2ds_gyro_menu_sensitivity() - 50) / 10, 0, 25), 0, 25)	\
+ 	DXX_MENUITEM(VERB, CHECK, "Gyro: invert pitch", opt_ic_gyro_invert, d2ds_gyro_menu_invert_pitch())	\
++	DXX_MENUITEM(VERB, CHECK, "Invert Y (stick)", opt_ic_stick_invert, d2ds_stick_invert_pitch())	\
+ 
+ #else
+ #define DXX_INPUT_CONFIG_GYRO_ITEMS(VERB)
+@@ -1793,6 +1802,11 @@ window_event_result input_config_menu::event_handler(const d_event &event)
+ #if DXX_USE_GYRO
+ 			else if (citem == opt_ic_gyro || citem == opt_ic_gyro_sens || citem == opt_ic_gyro_invert)
+ 				d2ds_gyro_menu_set(items[opt_ic_gyro].value, 50 + items[opt_ic_gyro_sens].value * 10, items[opt_ic_gyro_invert].value);
++			else if (citem == opt_ic_stick_invert)
++			{
++				d2ds_stick_set_invert_pitch(items[citem].value);
++				write_player_file();
++			}
+ #endif
+ 			else if (citem == opt_respawn_any_key)
+ 				PlayerCfg.RespawnMode = RespawnPress::Any;
+@@ -2115,6 +2129,15 @@ void hud_config()
+ 	DXX_OGL0_GRAPHICS_MENU(VERB)	\
+ 	DXX_OGL1_GRAPHICS_MENU(VERB)	\
+ 	DXX_MENUITEM(VERB, CHECK, "FPS Counter", opt_gr_fpsindi, CGameCfg.FPSIndicator)	\
++	D2DS_LAYOUT_GRAPHICS_MENU(VERB)	\
++
++#if DXX_USE_SECOND_SCREEN
++#define D2DS_LAYOUT_GRAPHICS_MENU(VERB)	\
++	DXX_MENUITEM(VERB, CHECK, "Cockpit on top screen", opt_gr_d2ds_cockpit_top, d2ds_layout() == 1)	\
++
++#else
++#define D2DS_LAYOUT_GRAPHICS_MENU(VERB)
++#endif
+ 
+ struct graphics_config_menu_items
+ {
+@@ -2233,6 +2256,9 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
+ #endif
+ 			CGameCfg.GammaLevel = m[opt_gr_brightness].value;
+ 			CGameCfg.FPSIndicator = m[opt_gr_fpsindi].value;
++#if DXX_USE_SECOND_SCREEN
++			d2ds_set_layout(m[opt_gr_d2ds_cockpit_top].value ? 1 : 0);
++#endif
+ 			reset_cockpit();
+ #if DXX_USE_OGL
+ 			gr_set_attributes();

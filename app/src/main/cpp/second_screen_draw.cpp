@@ -40,6 +40,12 @@
 #include "screens.h"
 #include "playsave.h"
 #include "config.h"
+#include "vclip.h"
+#include "powerup.h"
+#include "robot.h"
+#include "polyobj.h"
+#include "3d.h"
+#include "texmap.h"
 #include "weapon.h"
 #include "piggy.h"
 
@@ -57,6 +63,8 @@ void d2ds_draw_status_bar(grs_canvas &canvas);
 
 /* gyro.cpp: d2ds.cfg ShowFPS */
 bool d2ds_cfg_show_fps();
+/* gyro.cpp: d2ds.cfg ScreenLayout: 0 = full view on top, status bar below; 1 = cockpit on top */
+int d2ds_layout();
 
 namespace {
 
@@ -94,39 +102,59 @@ struct gesture_state
 float span(const d2ds_touch_event &e) { return std::hypot(e.x1 - e.x0, e.y1 - e.y0); }
 
 /* ---- stage 5: touch buttons, as key presses of the default D2 keyboard bindings ---- */
+enum class icon_kind : uint8_t
+{
+	none,
+	powerup,	/* the powerup's own sprite (animated), as it floats in the mine */
+	weapon,		/* the weapon's sprite in flight */
+	companion,	/* the Guide-Bot's 3D model, turning */
+};
+
 struct touch_button
 {
 	const char *label;
 	SDL_Keycode key;
 	SDL_Keycode modifier;	/* held around the key (Guide-Bot: Shift+F4), or SDLK_UNKNOWN */
 	bool hold;				/* key held while the finger is down (energy converter) */
-	int x0, y0, x1, y1;		/* bottom-screen pixels (1280x960) */
-	int icon_weapon;		/* weapon_id whose status-bar picture is the icon, or -1 */
+	int x0, y0, x1, y1;		/* bottom-screen pixels (1280x960); rows set by layout_buttons() */
+	icon_kind icon;
+	int icon_id;			/* powerup_type_t / weapon_id_type */
 };
 
-/* A panel of its own right of the map (the map is narrowed to panel_x0), from
- * the top of the screen down to the status bar at y 738. Map and menu are not
+/* A panel of its own right of the map (the map is narrowed to panel_x0). It
+ * ends 9 px above the status bar's bitmap, whose top edge is at y 705 (not the
+ * nominal 738) on the Duo's screenshots; with the cockpit on top there is no
+ * status bar below and the panel takes the full height. Map and menu are not
  * here: Select and Start do those. */
-/* The status bar's bitmap rises above y 738 (its top edge is at 705 on the
- * Duo's screenshots): the panel ends at 696, 8 px clear of it. */
-constexpr int panel_x0 = 1080, panel_y1 = 696;
+constexpr int panel_x0 = 1080, panel_y1_status_bar = 696;
 constexpr int btn_margin = 12, btn_count = 5;
-constexpr int btn_h = (panel_y1 - btn_margin * (btn_count + 1)) / btn_count;	/* 133 */
+constexpr int map_frame = 16;	/* metal around the map window */
+inline int map_x1() { return panel_x0 - 4; }	/* the map window: x map_frame..map_x1, y map_frame..g_panel_y1 - map_frame */
 constexpr int btn_x0 = panel_x0 + btn_margin, btn_x1 = 1280 - btn_margin;
-#define D2DS_BUTTON(I, LABEL, KEY, MOD, HOLD, ICON)	\
-	{LABEL, KEY, MOD, HOLD, btn_x0, btn_margin + (I) * (btn_h + btn_margin), btn_x1, btn_margin + (I) * (btn_h + btn_margin) + btn_h - 1, ICON}
+int g_panel_y1 = panel_y1_status_bar;
 touch_button g_buttons[] = {
-	D2DS_BUTTON(0, "BOMB", SDLK_b, SDLK_UNKNOWN, false, int(dsx::weapon_id_type::PROXIMITY_ID)),
-	D2DS_BUTTON(1, "FLARE", SDLK_f, SDLK_UNKNOWN, false, int(dsx::weapon_id_type::FLARE_ID)),
-	D2DS_BUTTON(2, "HEAD-\nLIGHT", SDLK_h, SDLK_UNKNOWN, false, -1),
-	D2DS_BUTTON(3, "ENERGY\nSHIELD", SDLK_t, SDLK_UNKNOWN, true, -1),
-	D2DS_BUTTON(4, "GUIDE\nBOT", SDLK_F4, SDLK_LSHIFT, false, -1),
+	{"BOMB", SDLK_b, SDLK_UNKNOWN, false, btn_x0, 0, btn_x1, 0, icon_kind::powerup, int(powerup_type_t::POW_PROXIMITY_WEAPON)},
+	{"FLARE", SDLK_f, SDLK_UNKNOWN, false, btn_x0, 0, btn_x1, 0, icon_kind::weapon, int(dsx::weapon_id_type::FLARE_ID)},
+	{"LIGHT", SDLK_h, SDLK_UNKNOWN, false, btn_x0, 0, btn_x1, 0, icon_kind::powerup, int(powerup_type_t::POW_HEADLIGHT)},
+	{"CONV", SDLK_t, SDLK_UNKNOWN, true, btn_x0, 0, btn_x1, 0, icon_kind::powerup, int(powerup_type_t::POW_CONVERTER)},
+	{"GUIDE", SDLK_F4, SDLK_LSHIFT, false, btn_x0, 0, btn_x1, 0, icon_kind::companion, 0},
 };
-#undef D2DS_BUTTON
+static_assert(std::size(g_buttons) == btn_count);
+
+void layout_buttons(const int panel_y1)
+{
+	g_panel_y1 = panel_y1;
+	const int h = (panel_y1 - btn_margin * (btn_count + 1)) / btn_count;
+	for (int i = 0; i < btn_count; i++) {
+		g_buttons[i].y0 = btn_margin + i * (h + btn_margin);
+		g_buttons[i].y1 = g_buttons[i].y0 + h - 1;
+	}
+}
+
 /* the weapon windows of the status bar: a tap cycles that weapon group */
 const touch_button g_weapon_areas[] = {
-	{"PRIMARY", SDLK_COMMA, SDLK_UNKNOWN, false, 128, 738, 364, 958, -1},
-	{"SECONDARY", SDLK_PERIOD, SDLK_UNKNOWN, false, 668, 738, 908, 958, -1},
+	{"PRIMARY", SDLK_COMMA, SDLK_UNKNOWN, false, 128, 738, 364, 958, icon_kind::none, 0},
+	{"SECONDARY", SDLK_PERIOD, SDLK_UNKNOWN, false, 668, 738, 908, 958, icon_kind::none, 0},
 };
 
 const touch_button *g_held;		/* hold button being pressed */
@@ -190,13 +218,14 @@ bool ui_touch(const d2ds_touch_event &e, const int w, const int h)
 			LOG_BUTTON(b->label);
 			return true;
 		}
-		if (auto b = hit(std::begin(g_weapon_areas), std::end(g_weapon_areas), px, py)) {
+		if (auto b = d2ds_layout() == 0 ? hit(std::begin(g_weapon_areas), std::end(g_weapon_areas), px, py) : nullptr) {
 			g_seq_on_ui = true;
 			press(*b);
 			LOG_BUTTON(b->label);
 			return true;
 		}
-		g_seq_on_ui = py >= panel_y1 || px >= panel_x0;	/* rest of the status bar / button panel: no map gestures */
+		/* the frame, the button panel and the status bar: no map gestures */
+		g_seq_on_ui = py >= g_panel_y1 - map_frame || py < map_frame || px < map_frame || px >= map_x1();
 		return g_seq_on_ui;
 	case 1:	/* UP */
 	case 3:	/* CANCEL */
@@ -222,20 +251,79 @@ void bevel(dcx::grs_canvas &canvas, int x0, int y0, int x1, int y1, int t, dcx::
 	gr_rect(canvas, x1 - t + 1, y0 + 1, x1, y1, dark);
 }
 
-/* the weapon's picture from the game data, as the status bar's weapon windows show it */
-dcx::grs_bitmap *weapon_icon(const int id)
+/* frame of a vclip at the current time, from the game data */
+dcx::grs_bitmap *vclip_frame(const vclip_index vc, const uint32_t now)
 {
 	using namespace dcx;
 	using namespace dsx;
-	if (id < 0)
+	const unsigned i = unsigned(vc);
+	if (i >= Vclip.size())
 		return nullptr;
-	auto &wi = Weapon_info[weapon_id_type(id)];
-	const auto picture = (Piggy_hamfile_version >= pig_hamfile_version::_3 && static_cast<uint16_t>(wi.hires_picture)) ? wi.hires_picture : wi.picture;
-	if (!static_cast<uint16_t>(picture))
+	const auto &v = Vclip[vc];
+	if (!v.num_frames || v.num_frames > v.frames.size())
 		return nullptr;
-	PIGGY_PAGE_IN(picture);
-	auto &bm = GameBitmaps[picture];
+	const unsigned ms = unsigned(f2fl(v.frame_time) * 1000.0f);
+	const auto bi = v.frames[ms ? (now / ms) % v.num_frames : 0];
+	if (!static_cast<uint16_t>(bi))
+		return nullptr;
+	PIGGY_PAGE_IN(bi);
+	auto &bm = GameBitmaps[bi];
 	return bm.bm_w > 0 && bm.bm_h > 0 ? &bm : nullptr;
+}
+
+dcx::grs_bitmap *sprite_icon(const touch_button &b, const uint32_t now)
+{
+	using namespace dcx;
+	using namespace dsx;
+	switch (b.icon) {
+	case icon_kind::powerup:
+		return vclip_frame(Powerup_info[powerup_type_t(b.icon_id)].vclip_num, now);
+	case icon_kind::weapon: {
+		auto &wi = Weapon_info[weapon_id_type(b.icon_id)];
+		if (wi.render == weapon_info::render_type::vclip)
+			return vclip_frame(wi.weapon_vclip, now);
+		if (!static_cast<uint16_t>(wi.bitmap))
+			return nullptr;
+		PIGGY_PAGE_IN(wi.bitmap);
+		auto &bm = GameBitmaps[wi.bitmap];
+		return bm.bm_w > 0 && bm.bm_h > 0 ? &bm : nullptr;
+	}
+	default:
+		return nullptr;
+	}
+}
+
+/* models' textures are paged in only for objects in the level */
+const polymodel *paged_model(const polymodel &pm)
+{
+	using namespace dcx;
+	using namespace dsx;
+	if (!pm.n_models)
+		return nullptr;
+	static const polymodel *paged[4];
+	for (auto p : paged)
+		if (p == &pm)
+			return &pm;
+	for (unsigned t = 0; t < pm.n_textures; t++)
+		PIGGY_PAGE_IN(ObjBitmaps[ObjBitmapPtrs[pm.first_texture + t]]);
+	std::rotate(std::begin(paged), std::begin(paged) + 1, std::end(paged));
+	paged[3] = &pm;
+	return &pm;
+}
+
+/* the Guide-Bot's model: the robot type marked as companion */
+const polymodel *companion_model()
+{
+	using namespace dcx;
+	using namespace dsx;
+	auto &ris = LevelSharedRobotInfoState;
+	for (unsigned i = 0; i < ris.N_robot_types && i < ris.Robot_info.size(); i++) {
+		const auto &ri = ris.Robot_info[robot_id(i)];
+		if (ri.companion) {
+			return paged_model(LevelSharedPolygonModelState.Polygon_models[ri.model_num]);
+		}
+	}
+	return nullptr;
 }
 
 /* label text centred line by line in [x0, x1], its first line at y */
@@ -257,17 +345,61 @@ void centred_label(dcx::grs_canvas &canvas, const dcx::grs_font &font, const int
 	}
 }
 
+/* like draw_model_picture() (polyobj.cpp), with a zoom: some models' radius is
+ * much larger than what is visible (the flare); no clear, so the pressed
+ * button's green shows behind it */
+void draw_model_icon(dcx::grs_canvas &canvas, const polymodel &pm, const dcx::vms_angvec &angles, const float zoom)
+{
+	using namespace dcx;
+	using namespace dsx;
+	const g3s_lrgb lrgb{f1_0, f1_0, f1_0};
+	g3_start_frame(canvas);
+	vms_vector pos{};
+	g3_set_view_matrix(pos, vmd_identity_matrix, 0x9000);
+	pos.z = fix(float(pm.rad ? fixmuldiv(0x60000, pm.rad, 0x28000) : 0x60000) * zoom);
+	const auto &&orient{vm_angles_2_matrix(angles)};
+	draw_polygon_model(canvas, draw_tmap, pos, orient, nullptr, pm, 0, lrgb, nullptr, alternate_textures{});
+	g3_end_frame();
+}
+
+const polymodel *button_model(const touch_button &b, float &zoom)
+{
+	zoom = 1.0f;
+	using namespace dcx;
+	using namespace dsx;
+	if (b.icon == icon_kind::companion)
+		return companion_model();
+	if (b.icon == icon_kind::weapon) {
+		auto &wi = Weapon_info[weapon_id_type(b.icon_id)];
+		zoom = 0.6f;	/* the flare: a small stick inside a large radius */
+		if (wi.render == weapon_info::render_type::polymodel)
+			return paged_model(LevelSharedPolygonModelState.Polygon_models[wi.model_num]);
+	}
+	return nullptr;
+}
+
 void draw_buttons(dcx::grs_canvas &canvas, const int w)
 {
 	using namespace dcx;
 	using namespace dsx;
 	auto &font = *GAME_FONT;
 	const uint32_t now = d2ds_now_ms();
-	/* the panel: grey-blue metal like the status bar, sunk edge towards the map */
+	/* one metal plate like the status bar's, over everything but the map
+	 * window: raised outer edge, the map in a sunk window with a 4 px bevel,
+	 * rivets in the plate's corners */
 	const auto metal = BM_XRGB(11, 11, 10), metal_light = BM_XRGB(20, 20, 19), metal_dark = BM_XRGB(4, 4, 4);
-	gr_rect(canvas, panel_x0, 0, w - 1, panel_y1 - 1, metal);
-	gr_rect(canvas, panel_x0, 0, panel_x0 + 2, panel_y1 - 1, metal_dark);
-	gr_rect(canvas, panel_x0 + 3, 0, panel_x0 + 4, panel_y1 - 1, metal_light);
+	const int y1 = g_panel_y1 - 1, mx0 = map_frame, my0 = map_frame, mx1 = map_x1(), my1 = g_panel_y1 - map_frame;
+	gr_rect(canvas, 0, 0, w - 1, my0 - 1, metal);
+	gr_rect(canvas, 0, my1 + 1, w - 1, y1, metal);
+	gr_rect(canvas, 0, my0, mx0 - 1, my1, metal);
+	gr_rect(canvas, mx1 + 1, my0, w - 1, my1, metal);
+	bevel(canvas, 0, 0, w - 1, y1, 3, metal_light, metal_dark);
+	bevel(canvas, mx0 - 4, my0 - 4, mx1 + 4, my1 + 4, 4, metal_dark, metal_light);
+	for (const int rx : {6, panel_x0 - 10})
+		for (const int ry : {6, y1 - 10}) {
+			gr_rect(canvas, rx, ry, rx + 4, ry + 4, metal_light);
+			gr_rect(canvas, rx + 2, ry + 2, rx + 4, ry + 4, metal_dark);
+		}
 	for (unsigned i = 0; i < std::size(g_buttons); i++) {
 		const auto &b = g_buttons[i];
 		const bool lit = (g_held == &b) || now - g_flash_ms[i] < 200;
@@ -277,20 +409,32 @@ void draw_buttons(dcx::grs_canvas &canvas, const int w)
 		bevel(canvas, wx0, wy0, wx1, wy1, 2, metal_dark, metal_light);
 		gr_rect(canvas, wx0 + 2, wy0 + 2, wx1 - 2, wy1 - 2, lit ? BM_XRGB(0, 9, 0) : BM_XRGB(0, 0, 0));
 
+		/* icon above, label along the bottom: the same for every button */
 		const auto sz = gr_get_string_size(font, b.label);
 		const int label_y = wy1 - 6 - int(sz.height);
-		if (auto *const bm = weapon_icon(b.icon_weapon)) {
-			/* at the status bar's 2x, smaller if it does not fit above the label */
-			const int aw = wx1 - wx0 - 12, ah = label_y - wy0 - 10;
-			const float k = std::min({2.0f, float(aw) / bm->bm_w, float(ah) / bm->bm_h});
+		const int ix0 = wx0 + 6, iy0 = wy0 + 6, ix1 = wx1 - 6, iy1 = label_y - 4;
+		float zoom;
+		if (const auto *const pm = button_model(b, zoom)) {
+			{
+				/* 3D: drawn into a sub-canvas while the bottom is presented as the screen */
+				auto sub = gr_create_sub_canvas(canvas, ix0, iy0, ix1 - ix0, iy1 - iy0);
+				const vms_angvec angles{-1200, 0, fixang(now * 12)};	/* tilted, turning ~1 turn per 5 s */
+				draw_model_icon(*sub, *pm, angles, zoom);
+				last_width = canvas.cv_bitmap.bm_w;
+				last_height = canvas.cv_bitmap.bm_h;
+				glViewport(0, 0, canvas.cv_bitmap.bm_w, canvas.cv_bitmap.bm_h);
+			}
+		} else if (auto *const bm = sprite_icon(b, now)) {
+			/* integer scale where it fits, like the status bar's own 2x */
+			const int aw = ix1 - ix0, ah = iy1 - iy0;
+			float k = std::min(float(aw) / bm->bm_w, float(ah) / bm->bm_h);
+			if (k >= 1.0f)
+				k = std::floor(k);
 			const int dw = int(bm->bm_w * k), dh = int(bm->bm_h * k);
-			ogl_ubitmapm_cs(canvas, (wx0 + wx1 - dw) / 2, wy0 + 4 + (ah - dh) / 2 + 2, dw, dh, *bm, 255);
-			gr_set_fontcolor(canvas, lit ? BM_XRGB(31, 31, 18) : BM_XRGB(0, 24, 0), -1);
-			centred_label(canvas, font, wx0, wx1, label_y, b.label);
-		} else {
-			gr_set_fontcolor(canvas, lit ? BM_XRGB(31, 31, 18) : BM_XRGB(0, 24, 0), -1);
-			centred_label(canvas, font, wx0, wx1, (wy0 + wy1 - int(sz.height)) / 2, b.label);
+			ogl_ubitmapm_cs(canvas, (ix0 + ix1 - dw) / 2, (iy0 + iy1 - dh) / 2, dw, dh, *bm, 255);
 		}
+		gr_set_fontcolor(canvas, lit ? BM_XRGB(31, 31, 18) : BM_XRGB(0, 24, 0), -1);
+		centred_label(canvas, font, wx0, wx1, label_y, b.label);
 	}
 }
 
@@ -401,10 +545,12 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	scr.sc_canvas.cv_bitmap.bm_w = w;
 	scr.sc_canvas.cv_bitmap.bm_h = h;
 
-	const int map_h = int(h * 2 / 2.6);	/* where the status bar begins (update_cockpits) */
-	const int map_w = std::min(w, panel_x0);	/* the button panel is right of the map */
+	const bool status_bar = d2ds_layout() == 0;
+	layout_buttons(status_bar ? panel_y1_status_bar : h);
+	/* the map in its window in the metal plate (draw_buttons draws the plate) */
+	const int map_h = g_panel_y1 - 2 * map_frame + 1, map_w = map_x1() - map_frame + 1;
 	if (!g_map_canvas || g_map_canvas_h != map_h || g_map_canvas_w != map_w) {
-		g_map_canvas = gr_create_sub_canvas(canvas, 0, 0, map_w, map_h);
+		g_map_canvas = gr_create_sub_canvas(canvas, map_frame, map_frame, map_w, map_h);
 		g_map_canvas_w = map_w;
 		g_map_canvas_h = map_h;
 	}
@@ -416,10 +562,13 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	last_height = h;
 	glViewport(0, 0, w, h);
 
-	d2ds_draw_status_bar(canvas);
-	last_width = w;
-	last_height = h;
-	glViewport(0, 0, w, h);
+	if (status_bar) {
+		d2ds_draw_status_bar(canvas);
+		last_width = w;
+		last_height = h;
+		glViewport(0, 0, w, h);
+	}
+	draw_buttons(canvas, w);
 
 	scr.set_screen_width_height(saved_sw, saved_sh);
 	scr.sc_canvas.cv_bitmap.bm_w = saved_bw;
@@ -431,7 +580,6 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 		snprintf(buf, sizeof buf, "FPS %.0f / %.0f", g_top_fps, g_bottom_fps);
 		gr_string(canvas, font, panel_x0 - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
 	}
-	draw_buttons(canvas, w);
 	draw_touch_dots(canvas, w, h);	/* touches are normalised to the whole bottom screen */
 	g_last_level_frame_ms = d2ds_now_ms();
 }
@@ -464,7 +612,7 @@ void draw_bottom(int w, int h)
  * full-screen HUD leaves out energy, shields, weapons, keys, score and lives. */
 bool d2ds_second_screen_hud()
 {
-	return g_last_level_frame_ms && d2ds_now_ms() - g_last_level_frame_ms < 1000;
+	return d2ds_layout() == 0 && g_last_level_frame_ms && d2ds_now_ms() - g_last_level_frame_ms < 1000;
 }
 
 void d2ds_second_screen_after_swap()
@@ -472,6 +620,19 @@ void d2ds_second_screen_after_swap()
 	const uint32_t now = d2ds_now_ms();
 	/* With the status bar on the bottom, the top shows the full view without a
 	 * cockpit (F3 would bring one back; it is switched to full screen again). */
+	/* Cockpit on top: switched to the full cockpit once when that layout is
+	 * chosen (or first seen in a level); F3 then cycles the top as usual. */
+	static int applied_layout = -1;
+	const int layout = d2ds_layout();
+	if (dsx::Game_wind && Screen_mode == SCREEN_GAME && layout != applied_layout) {
+		applied_layout = layout;
+		if (layout == 1 && PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_screen) {
+			using namespace dcx;
+			using namespace dsx;
+			PlayerCfg.CockpitMode[0] = cockpit_mode_t::full_cockpit;
+			select_cockpit(cockpit_mode_t::full_cockpit);
+		}
+	}
 	if (dsx::Game_wind && Screen_mode == SCREEN_GAME && d2ds_second_screen_hud()
 	    && (PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit || PlayerCfg.CockpitMode[1] == cockpit_mode_t::status_bar)) {
 		using namespace dcx;

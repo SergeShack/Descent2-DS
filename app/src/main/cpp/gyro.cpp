@@ -23,6 +23,8 @@
  * GyroInvertPitch and saves the file.
  *   GyroLog=1              log rate statistics (G0 measurements)
  *   ShowFPS=0              1 = FPS counters on both screens (debugging)
+ *   ScreenLayout=0         0 = full view on top, map + status bar + buttons below;
+ *                          1 = cockpit on top, map + buttons below (Options > Graphics)
  */
 #include "dxxsconf.h"
 
@@ -50,7 +52,8 @@ struct gyro_settings {
 	int deadzone_mrad = 12;
 	int invert_pitch = 0;
 	int log = 1;
-	int show_fps = 0;	/* FPS counters on both screens (debugging) */
+	int show_fps = 0;
+	int layout = 0;	/* 0 = full view on top, status bar below; 1 = cockpit on top, map below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
 bool g_loaded;
@@ -81,8 +84,8 @@ void save_settings()
 	if (!settings_path(path, sizeof path))
 		return;
 	if (FILE *f = fopen(path, "w")) {
-		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\n",
-		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps);
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\n",
+		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps, g_cfg.layout);
 		fclose(f);
 	}
 }
@@ -114,6 +117,7 @@ void load_settings()
 		else if (!strcmp(key, "GyroInvertPitch")) g_cfg.invert_pitch = v;
 		else if (!strcmp(key, "GyroLog")) g_cfg.log = v;
 		else if (!strcmp(key, "ShowFPS")) g_cfg.show_fps = v;
+		else if (!strcmp(key, "ScreenLayout")) g_cfg.layout = v;
 	}
 	fclose(f);
 }
@@ -249,6 +253,23 @@ bool d2ds_cfg_show_fps()
 {
 	load_settings();
 	return g_cfg.show_fps;
+}
+
+/* d2ds.cfg ScreenLayout, set from Options > Graphics (patch 0015) */
+int d2ds_layout()
+{
+	load_settings();
+	return g_cfg.layout == 1 ? 1 : 0;
+}
+
+void d2ds_set_layout(const int layout)
+{
+	load_settings();
+	if (g_cfg.layout == layout)
+		return;
+	g_cfg.layout = layout;
+	save_settings();
+	LOG("screen layout %d", layout);
 }
 
 /* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */
