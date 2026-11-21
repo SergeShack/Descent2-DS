@@ -10,9 +10,9 @@ val repoRoot = rootProject.projectDir
 val sdlJava = repoRoot.resolve("third_party/SDL/android-project/app/src/main/java")
 
 /* the licenses of everything in the APK, from the fetched sources, as assets/licenses/ */
-val licenseAssets = layout.buildDirectory.dir("generated/license-assets")
+val licenseAssets = layout.buildDirectory.get().asFile.resolve("generated/license-assets")
 val copyLicenses by tasks.registering(Copy::class) {
-    into(licenseAssets.map { it.dir("licenses") })
+    into(licenseAssets.resolve("licenses"))
     from(repoRoot.resolve("third_party/dxx-rebirth/COPYING.txt")) { rename { "DXX-Rebirth-COPYING.txt" } }
     from(repoRoot.resolve("third_party/SDL/LICENSE.txt")) { rename { "SDL2-LICENSE.txt" } }
     from(repoRoot.resolve("third_party/SDL_mixer/LICENSE.txt")) { rename { "SDL2_mixer-LICENSE.txt" } }
