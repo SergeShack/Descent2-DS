@@ -1,0 +1,27 @@
+diff --git a/similar/main/kconfig.cpp b/similar/main/kconfig.cpp
+index 81967ce14..e5b121ce6 100644
+--- a/similar/main/kconfig.cpp
++++ b/similar/main/kconfig.cpp
+@@ -1839,6 +1839,11 @@ void kconfig_read_controls(control_info &Controls, const d_event &event, int aut
+ 	}
+ }
+ 
++#if DXX_USE_GYRO
++}
++void d2ds_gyro_apply(fix &pitch_time, fix &heading_time, fix frametime);
++namespace dsx {
++#endif
+ void kconfig_end_loop(control_info &Controls, const fix frametime)
+ {
+ 	static constexpr unsigned FREE_PITCH_FACTOR{1};
+@@ -2030,6 +2035,10 @@ void kconfig_end_loop(control_info &Controls, const fix frametime)
+ 			Controls.forward_thrust_time = fixmul(Cruise_speed, frametime) / 100;
+ 	}
+ 
++#if DXX_USE_GYRO
++	/* Descent2-DS: gyro aiming adds heading and pitch on top of the sticks. */
++	d2ds_gyro_apply(Controls.pitch_time, Controls.heading_time, frametime);
++#endif
+ 	//----------- Clamp values between -FrameTime and FrameTime
+ 	clamp_kconfig_control_with_overrun(Controls.vertical_thrust_time, frametime, Controls.excess_vertical_thrust_time, frametime * PlayerCfg.MouseOverrun[player_config_mouse_index::slide_ud]);
+ 	clamp_kconfig_control_with_overrun(Controls.sideways_thrust_time, frametime, Controls.excess_sideways_thrust_time, frametime * PlayerCfg.MouseOverrun[player_config_mouse_index::slide_lr]);

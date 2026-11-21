@@ -1,0 +1,218 @@
+/*
+ * Descent2-DS gyro aiming.
+ *
+ * The Duo Lite's gyroscope (QST QMI8658, up to 400 Hz) read through SDL's
+ * sensor API (not a joystick, so no drift into the stick axes). Turning the
+ * handheld adds heading, tilting it towards/away adds pitch, on top of the
+ * sticks: kconfig_end_loop() calls d2ds_gyro_apply() once per frame, before
+ * the controls are clamped (patch 0012).
+ *
+ * R3 (right stick click) toggles it, with a HUD message. Bias is calibrated
+ * automatically while the device is still; small motions under the dead zone
+ * are ignored; rates are smoothed lightly.
+ *
+ * Settings in <user>/d2ds.cfg (DXX rewrites descent.cfg and drops unknown keys):
+ *   GyroEnabled=0|1        state at start (R3 toggles at run time)
+ *   GyroSensitivity=100    percent; 100 = turning the handheld at 180 deg/s
+ *                          gives the ship's full turn rate
+ *   GyroYawAxis=-2         sensor axis for heading: 1=x 2=y 3=z, minus = inverted
+ *   GyroPitchAxis=1        sensor axis for pitch, same notation
+ *   GyroDeadzone=12        milli-rad/s, after bias removal
+ *   GyroLog=1              log rate statistics (G0 measurements)
+ */
+#include "dxxsconf.h"
+
+#include <SDL.h>
+#include <android/log.h>
+#include <cmath>
+#include <cstdio>
+#include <cstdlib>
+#include <cstring>
+
+#include "maths.h"
+#include "gauges.h"
+#include "hudmsg.h"
+
+#define TAG "D2DS"
+#define LOG(...) __android_log_print(ANDROID_LOG_ERROR, TAG, __VA_ARGS__)
+
+namespace {
+
+struct gyro_settings {
+	int enabled = 0;
+	int sensitivity = 100;
+	int yaw_axis = -2;
+	int pitch_axis = 1;
+	int deadzone_mrad = 12;
+	int log = 1;
+} g_cfg;
+
+bool g_init, g_available, g_on;
+SDL_Sensor *g_sensor;
+SDL_GameController *g_pad;
+bool g_r3_was_down;
+float g_bias[3], g_smooth[3];
+float g_still_time;
+/* statistics for the log */
+double g_sum[3], g_sum2[3], g_maxabs[3];
+unsigned g_n;
+uint32_t g_stat_t0;
+
+void load_settings()
+{
+	const char *home = getenv("D2X_REBIRTH_HOME");
+	if (!home)
+		return;
+	char path[512];
+	snprintf(path, sizeof path, "%sd2ds.cfg", home);
+	FILE *f = fopen(path, "r");
+	if (!f) {
+		/* write the defaults so they can be edited */
+		if ((f = fopen(path, "w"))) {
+			fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroLog=%d\n",
+			        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.log);
+			fclose(f);
+		}
+		return;
+	}
+	char line[128];
+	while (fgets(line, sizeof line, f)) {
+		char key[64];
+		int v;
+		if (sscanf(line, "%63[^=]=%d", key, &v) != 2)
+			continue;
+		if (!strcmp(key, "GyroEnabled")) g_cfg.enabled = v;
+		else if (!strcmp(key, "GyroSensitivity")) g_cfg.sensitivity = v;
+		else if (!strcmp(key, "GyroYawAxis")) g_cfg.yaw_axis = v;
+		else if (!strcmp(key, "GyroPitchAxis")) g_cfg.pitch_axis = v;
+		else if (!strcmp(key, "GyroDeadzone")) g_cfg.deadzone_mrad = v;
+		else if (!strcmp(key, "GyroLog")) g_cfg.log = v;
+	}
+	fclose(f);
+}
+
+void init()
+{
+	g_init = true;
+	load_settings();
+	g_on = g_cfg.enabled;
+	if (SDL_InitSubSystem(SDL_INIT_SENSOR) != 0) {
+		LOG("gyro: SDL sensor init failed: %s", SDL_GetError());
+		return;
+	}
+	for (int i = 0, n = SDL_NumSensors(); i < n; i++) {
+		if (SDL_SensorGetDeviceType(i) == SDL_SENSOR_GYRO) {
+			g_sensor = SDL_SensorOpen(i);
+			LOG("gyro: \"%s\" opened (%s)", SDL_SensorGetDeviceName(i), g_sensor ? "ok" : SDL_GetError());
+			break;
+		}
+	}
+	g_available = g_sensor != nullptr;
+	LOG("gyro: available=%d enabled=%d sensitivity=%d yaw_axis=%d pitch_axis=%d deadzone=%d mrad/s",
+	    g_available, g_on, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad);
+	g_stat_t0 = SDL_GetTicks();
+}
+
+/* R3 edge, on whichever game controller is attached */
+bool r3_pressed()
+{
+	if (!g_pad || !SDL_GameControllerGetAttached(g_pad)) {
+		g_pad = nullptr;
+		for (int i = 0, n = SDL_NumJoysticks(); i < n; i++)
+			if (SDL_IsGameController(i) && (g_pad = SDL_GameControllerOpen(i)))
+				break;
+		if (!g_pad)
+			return false;
+	}
+	const bool down = SDL_GameControllerGetButton(g_pad, SDL_CONTROLLER_BUTTON_RIGHTSTICK);
+	const bool edge = down && !g_r3_was_down;
+	g_r3_was_down = down;
+	return edge;
+}
+
+float pick(const float *w, int axis)
+{
+	if (axis == 0 || axis < -3 || axis > 3)
+		return 0;
+	const float v = w[std::abs(axis) - 1];
+	return axis < 0 ? -v : v;
+}
+
+void log_stats(const float *raw)
+{
+	if (!g_cfg.log)
+		return;
+	g_n++;
+	for (int i = 0; i < 3; i++) {
+		g_sum[i] += raw[i];
+		g_sum2[i] += double(raw[i]) * raw[i];
+		g_maxabs[i] = std::fmax(g_maxabs[i], std::fabs(raw[i]));
+	}
+	const uint32_t now = SDL_GetTicks();
+	if (now - g_stat_t0 < 5000 || !g_n)
+		return;
+	char buf[256];
+	int len = 0;
+	for (int i = 0; i < 3; i++) {
+		const double mean = g_sum[i] / g_n, sd = std::sqrt(std::fmax(0.0, g_sum2[i] / g_n - mean * mean));
+		len += snprintf(buf + len, sizeof buf - len, " %c: mean %+.4f sd %.4f max %.3f", "xyz"[i], mean, sd, g_maxabs[i]);
+		g_sum[i] = g_sum2[i] = g_maxabs[i] = 0;
+	}
+	LOG("gyro stats (rad/s, %u frames, %s, bias %+.4f %+.4f %+.4f):%s", g_n, g_on ? "on" : "off",
+	    g_bias[0], g_bias[1], g_bias[2], buf);
+	g_n = 0;
+	g_stat_t0 = now;
+}
+
+}
+
+/* Once per frame from kconfig_end_loop(). pitch/heading are fix "time" values
+ * clamped later to +-frametime, where frametime means full turning speed. */
+void d2ds_gyro_apply(fix &pitch_time, fix &heading_time, const fix frametime)
+{
+	if (!g_init)
+		init();
+	if (!g_available)
+		return;
+	if (r3_pressed()) {
+		g_on = !g_on;
+		LOG("gyro: %s", g_on ? "on" : "off");
+		using namespace dcx;
+		using namespace dsx;
+		HUD_init_message(HM_DEFAULT, "%s", g_on ? "Gyro aiming ON" : "Gyro aiming OFF");
+	}
+	float raw[3] = {};
+	if (SDL_SensorGetData(g_sensor, raw, 3) != 0)
+		return;
+	log_stats(raw);
+
+	const float dt = f2fl(frametime);
+	/* auto-calibration: while every axis stays slow for a while, track the bias */
+	const float still = 0.06f;	/* rad/s */
+	if (std::fabs(raw[0] - g_bias[0]) < still && std::fabs(raw[1] - g_bias[1]) < still && std::fabs(raw[2] - g_bias[2]) < still) {
+		g_still_time += dt;
+		if (g_still_time > 0.5f) {
+			const float k = std::fmin(1.0f, dt * 0.5f);	/* ~2 s time constant */
+			for (int i = 0; i < 3; i++)
+				g_bias[i] += (raw[i] - g_bias[i]) * k;
+		}
+	} else {
+		g_still_time = 0;
+	}
+
+	const float dz = g_cfg.deadzone_mrad * 0.001f;
+	for (int i = 0; i < 3; i++) {
+		float v = raw[i] - g_bias[i];
+		v = std::fabs(v) <= dz ? 0 : v - std::copysign(dz, v);
+		g_smooth[i] += (v - g_smooth[i]) * 0.5f;	/* light smoothing */
+	}
+	if (!g_on)
+		return;
+
+	/* 100% sensitivity: pi rad/s of device rotation = the ship's full turn rate */
+	const float scale = g_cfg.sensitivity / 100.0f / float(M_PI);
+	const float yaw = pick(g_smooth, g_cfg.yaw_axis) * scale;
+	const float pitch = pick(g_smooth, g_cfg.pitch_axis) * scale;
+	heading_time += fix(yaw * float(frametime));
+	pitch_time += fix(pitch * float(frametime));
+}
