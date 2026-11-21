@@ -1,0 +1,15 @@
+diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
+index 59776013e..87b50527f 100644
+--- a/similar/main/menu.cpp
++++ b/similar/main/menu.cpp
+@@ -731,6 +731,10 @@ static void draw_copyright(grs_canvas &canvas, grs_font &game_font)
+ 	gr_string(canvas, game_font, 0x8000, bm_h - line_spacing, TXT_COPYRIGHT);
+ 	gr_set_fontcolor(canvas, BM_XRGB(25, 0, 0), -1);
+ 	gr_string(canvas, game_font, 0x8000, bm_h - (line_spacing * 2), DESCENT_VERSION);
++#ifdef D2DS_VERSION
++	/* Descent2-DS: the app's own version above the engine's */
++	gr_string(canvas, game_font, 0x8000, bm_h - (line_spacing * 3), "Descent2-DS " D2DS_VERSION);
++#endif
+ }
+ 
+ //returns flag, true means quit menu

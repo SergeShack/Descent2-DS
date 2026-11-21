@@ -110,8 +110,13 @@ Controls has it on/off, its sensitivity (50-300%) and a pitch invert;
 
 ## Licenses
 
-DXX-Rebirth and the patches to it: see DXX-Rebirth's `COPYING.txt` (the Parallax
-license for the original Descent source and the terms for the DXX and Rebirth
-contributions).
-SDL2, SDL2_mixer, SDL2_image and PhysFS: zlib license. libADLMIDI: LGPL v3 /
-GPL v3. Descent 2 and its data are not part of this project.
+- DXX-Rebirth and the patches to it: DXX-Rebirth's `COPYING.txt` (the Parallax
+  license for the original Descent source, and the terms for the DXX and Rebirth
+  contributions).
+- SDL2, SDL2_mixer, SDL2_image, PhysFS: zlib license.
+- libADLMIDI: LGPL / GPL in its parts; this build uses its DOSBox OPL3
+  emulator (GPL v2+).
+
+The APK carries these license texts in `assets/licenses/`. The source code of
+every release, including the patches, is this repository at the matching tag.
+Descent 2 and its data are not part of this project.

@@ -9,6 +9,24 @@ plugins {
 val repoRoot = rootProject.projectDir
 val sdlJava = repoRoot.resolve("third_party/SDL/android-project/app/src/main/java")
 
+/* the licenses of everything in the APK, from the fetched sources, as assets/licenses/ */
+val licenseAssets = layout.buildDirectory.dir("generated/license-assets")
+val copyLicenses by tasks.registering(Copy::class) {
+    into(licenseAssets.map { it.dir("licenses") })
+    from(repoRoot.resolve("third_party/dxx-rebirth/COPYING.txt")) { rename { "DXX-Rebirth-COPYING.txt" } }
+    from(repoRoot.resolve("third_party/SDL/LICENSE.txt")) { rename { "SDL2-LICENSE.txt" } }
+    from(repoRoot.resolve("third_party/SDL_mixer/LICENSE.txt")) { rename { "SDL2_mixer-LICENSE.txt" } }
+    from(repoRoot.resolve("third_party/SDL_image/LICENSE.txt")) { rename { "SDL2_image-LICENSE.txt" } }
+    from(repoRoot.resolve("third_party/physfs/LICENSE.txt")) { rename { "PhysFS-LICENSE.txt" } }
+    from(repoRoot.resolve("third_party/libADLMIDI/LICENSE")) { rename { "libADLMIDI-LICENSE.txt" } }
+    from(repoRoot.resolve("third_party/libADLMIDI/LICENSE.GPL-3.txt")) { rename { "libADLMIDI-LICENSE.GPL-3.txt" } }
+    from(repoRoot.resolve("third_party/libADLMIDI/LICENSE.LGPL-2.1.txt")) { rename { "libADLMIDI-LICENSE.LGPL-2.1.txt" } }
+}
+tasks.named("preBuild") { dependsOn(copyLicenses) }
+
+/* the one place for the app version: versionName and the engine (main menu, log) */
+val d2dsVersion = "1.0.0"
+
 android {
     namespace = "io.github.sergeshack.descent2ds"
     compileSdk = 37
@@ -19,14 +37,16 @@ android {
         applicationId = "io.github.sergeshack.descent2ds"
         minSdk = 26
         targetSdk = 34
-        versionCode = 1
-        versionName = "0.1.0-stage1"
+        versionCode = 100
+        versionName = d2dsVersion
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
             cmake {
                 arguments += listOf("-DANDROID_STL=c++_shared")
                 // engine flags are set in CMakeLists.txt; Release keeps -O2 sane in debug APKs too
                 arguments += listOf("-DCMAKE_BUILD_TYPE=Release")
+                // the app version, shown by the engine in the main menu
+                arguments += listOf("-DD2DS_VERSION=$d2dsVersion")
             }
         }
     }
@@ -41,6 +61,27 @@ android {
     sourceSets {
         getByName("main") {
             java.srcDirs(sdlJava)
+            assets.srcDir(licenseAssets)
+        }
+    }
+
+    /* Release signing from the environment (local.env, sourced by env.sh):
+     * D2DS_KEYSTORE, D2DS_KEYSTORE_PASSWORD, D2DS_KEY_ALIAS, D2DS_KEY_PASSWORD.
+     * Without them the release APK is left unsigned. */
+    val keystore = System.getenv("D2DS_KEYSTORE")
+    if (!keystore.isNullOrEmpty()) {
+        signingConfigs {
+            create("release") {
+                storeFile = file(keystore)
+                storePassword = System.getenv("D2DS_KEYSTORE_PASSWORD")
+                keyAlias = System.getenv("D2DS_KEY_ALIAS")
+                keyPassword = System.getenv("D2DS_KEY_PASSWORD")
+            }
+        }
+        buildTypes {
+            getByName("release") {
+                signingConfig = signingConfigs.getByName("release")
+            }
         }
     }
 

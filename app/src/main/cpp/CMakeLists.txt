@@ -94,7 +94,8 @@ add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp
   second_screen_bridge.cpp second_screen_draw.cpp gyro.cpp)
 target_compile_options(main PRIVATE ${DXX_FLAGS})
 # DXX_USE_SECOND_SCREEN: the bottom screen of the Duo Lite (patch 0010 + second_screen_*.cpp).
-target_compile_definitions(main PRIVATE ${DXX_DEFS} DXX_BUILD_DESCENT=2 __STDC_FORMAT_MACROS DXX_USE_SECOND_SCREEN=1 DXX_USE_GYRO=1)
+set(D2DS_VERSION "dev" CACHE STRING "Descent2-DS version (from app/build.gradle.kts)")
+target_compile_definitions(main PRIVATE ${DXX_DEFS} DXX_BUILD_DESCENT=2 __STDC_FORMAT_MACROS DXX_USE_SECOND_SCREEN=1 DXX_USE_GYRO=1 D2DS_VERSION="${D2DS_VERSION}")
 target_include_directories(main PRIVATE ${GEN} ${DXX}/common/include ${DXX}/common/main ${DXX} ${DXX}/d2x-rebirth/main ${CMAKE_CURRENT_SOURCE_DIR})
 set_source_files_properties(${DXX}/similar/main/kconfig.cpp PROPERTIES
   COMPILE_OPTIONS "-include;${GEN}/kconfig.udlr.h")

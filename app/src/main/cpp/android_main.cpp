@@ -157,6 +157,7 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_Enabled", "1");
 	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_Bank", "6");
 	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_NumberOfChips", "2");
+	LOG("Descent2-DS %s", D2DS_VERSION);
 	LOG("data dir %s, user dir %s, screen %dx%d", data.c_str(), user.c_str(), w, h);
 
 	std::string hog;
