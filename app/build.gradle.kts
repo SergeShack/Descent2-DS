@@ -1,3 +1,5 @@
+import java.util.Properties
+
 // Descent2-DS: D2X-Rebirth for the Retroid Pocket Duo Lite.
 // Native side: src/main/cpp/CMakeLists.txt (SDL2, SDL2_mixer, PhysFS and the
 // engine, all from source). Java: SDL's android-project glue plus ours.
@@ -73,7 +75,7 @@ android {
     fun env(vararg names: String) = names.firstNotNullOfOrNull { System.getenv(it)?.takeIf(String::isNotEmpty) }
     /* or RELEASE_KEYSTORE_PROPERTIES: a properties file with storeFile,
      * storePassword, keyAlias, keyPassword (kept next to the keystore) */
-    val keyProps = java.util.Properties()
+    val keyProps = Properties()
     env("RELEASE_KEYSTORE_PROPERTIES")?.let { p -> file(p).inputStream().use { keyProps.load(it) } }
     fun prop(name: String) = keyProps.getProperty(name)?.takeIf(String::isNotEmpty)
     val keystore = prop("storeFile") ?: env("RELEASE_KEYSTORE", "D2DS_KEYSTORE")
