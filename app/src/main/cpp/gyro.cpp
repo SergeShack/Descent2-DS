@@ -13,7 +13,7 @@
  *
  * Settings in <user>/d2ds.cfg (DXX rewrites descent.cfg and drops unknown keys):
  *   GyroEnabled=0|1        state at start (R3 toggles at run time)
- *   GyroSensitivity=100    percent; 100 = turning the handheld at 180 deg/s
+ *   GyroSensitivity=130    percent; 100 = turning the handheld at 180 deg/s
  *                          gives the ship's full turn rate
  *   GyroYawAxis=1          sensor axis for heading: 1=x 2=y 3=z, minus = inverted
  *   GyroPitchAxis=2        sensor axis for pitch, same notation
@@ -40,7 +40,7 @@ namespace {
 
 struct gyro_settings {
 	int enabled = 0;
-	int sensitivity = 100;
+	int sensitivity = 130;	/* 100 was a little weak */
 	int yaw_axis = 1;	/* measured on the Duo Lite: turning the handheld left gives -x = heading left */
 	int pitch_axis = 2;	/* tilting the top away gives +y = pitch forward (nose down), like the right stick */
 	int deadzone_mrad = 12;
