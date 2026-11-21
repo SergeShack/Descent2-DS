@@ -16,9 +16,15 @@
 #include "dxxsconf.h"
 #include "second_screen_bridge.h"
 
+#include <SDL.h>
+#include <android/log.h>
 #include <algorithm>
 #include <cmath>
 #include <cstdio>
+#include <cstring>
+#include <iterator>
+
+#define LOG_BUTTON(L) __android_log_print(ANDROID_LOG_ERROR, "D2DS", "button %s", (L))
 
 #include "gr.h"
 #include "gamefont.h"
@@ -33,6 +39,8 @@
 #include "inferno.h"
 #include "screens.h"
 #include "playsave.h"
+#include "weapon.h"
+#include "piggy.h"
 
 namespace dcx {
 extern unsigned last_width, last_height;
@@ -81,7 +89,206 @@ struct gesture_state
 
 float span(const d2ds_touch_event &e) { return std::hypot(e.x1 - e.x0, e.y1 - e.y0); }
 
-void apply_gestures(int w, int h)
+/* ---- stage 5: touch buttons, as key presses of the default D2 keyboard bindings ---- */
+struct touch_button
+{
+	const char *label;
+	SDL_Keycode key;
+	SDL_Keycode modifier;	/* held around the key (Guide-Bot: Shift+F4), or SDLK_UNKNOWN */
+	bool hold;				/* key held while the finger is down (energy converter) */
+	int x0, y0, x1, y1;		/* bottom-screen pixels (1280x960) */
+	int icon_weapon;		/* weapon_id whose status-bar picture is the icon, or -1 */
+};
+
+/* A panel of its own right of the map (the map is narrowed to panel_x0), from
+ * the top of the screen down to the status bar at y 738. Map and menu are not
+ * here: Select and Start do those. */
+constexpr int panel_x0 = 1080, panel_y1 = 738;
+constexpr int btn_margin = 12, btn_count = 5;
+constexpr int btn_h = (panel_y1 - btn_margin * (btn_count + 1)) / btn_count;	/* 133 */
+constexpr int btn_x0 = panel_x0 + btn_margin, btn_x1 = 1280 - btn_margin;
+#define D2DS_BUTTON(I, LABEL, KEY, MOD, HOLD, ICON)	\
+	{LABEL, KEY, MOD, HOLD, btn_x0, btn_margin + (I) * (btn_h + btn_margin), btn_x1, btn_margin + (I) * (btn_h + btn_margin) + btn_h - 1, ICON}
+touch_button g_buttons[] = {
+	D2DS_BUTTON(0, "BOMB", SDLK_b, SDLK_UNKNOWN, false, int(dsx::weapon_id_type::PROXIMITY_ID)),
+	D2DS_BUTTON(1, "FLARE", SDLK_f, SDLK_UNKNOWN, false, int(dsx::weapon_id_type::FLARE_ID)),
+	D2DS_BUTTON(2, "HEAD-\nLIGHT", SDLK_h, SDLK_UNKNOWN, false, -1),
+	D2DS_BUTTON(3, "ENERGY\nSHIELD", SDLK_t, SDLK_UNKNOWN, true, -1),
+	D2DS_BUTTON(4, "GUIDE\nBOT", SDLK_F4, SDLK_LSHIFT, false, -1),
+};
+#undef D2DS_BUTTON
+/* the weapon windows of the status bar: a tap cycles that weapon group */
+const touch_button g_weapon_areas[] = {
+	{"PRIMARY", SDLK_COMMA, SDLK_UNKNOWN, false, 128, 738, 364, 958, -1},
+	{"SECONDARY", SDLK_PERIOD, SDLK_UNKNOWN, false, 668, 738, 908, 958, -1},
+};
+
+const touch_button *g_held;		/* hold button being pressed */
+uint32_t g_flash_ms[std::size(g_buttons)];	/* last press, for the highlight */
+bool g_seq_on_ui;				/* the current touch sequence began on a button / the status bar */
+
+void send_key(const SDL_Keycode sym, const bool down)
+{
+	SDL_Event ev{};
+	ev.type = down ? SDL_KEYDOWN : SDL_KEYUP;
+	ev.key.state = down ? SDL_PRESSED : SDL_RELEASED;
+	ev.key.keysym.sym = sym;
+	ev.key.keysym.scancode = SDL_GetScancodeFromKey(sym);
+	if (SDL_Window *const win = SDL_GL_GetCurrentWindow())
+		ev.key.windowID = SDL_GetWindowID(win);
+	SDL_PushEvent(&ev);
+}
+
+void press(const touch_button &b)
+{
+	if (b.modifier != SDLK_UNKNOWN)
+		send_key(b.modifier, true);
+	send_key(b.key, true);
+	if (!b.hold) {
+		send_key(b.key, false);
+		if (b.modifier != SDLK_UNKNOWN)
+			send_key(b.modifier, false);
+	} else {
+		g_held = &b;
+	}
+}
+
+void release_held()
+{
+	if (!g_held)
+		return;
+	send_key(g_held->key, false);
+	if (g_held->modifier != SDLK_UNKNOWN)
+		send_key(g_held->modifier, false);
+	g_held = nullptr;
+}
+
+const touch_button *hit(const touch_button *const first, const touch_button *const last, const int px, const int py)
+{
+	for (auto b = first; b != last; ++b)
+		if (px >= b->x0 && px <= b->x1 && py >= b->y0 && py <= b->y1)
+			return b;
+	return nullptr;
+}
+
+/* Takes the touch events that belong to the buttons; true if e is consumed. */
+bool ui_touch(const d2ds_touch_event &e, const int w, const int h)
+{
+	const int px = int(e.x0 * w), py = int(e.y0 * h);
+	switch (e.action) {
+	case 0:	/* ACTION_DOWN: the first finger decides who owns the sequence */
+		if (auto b = hit(std::begin(g_buttons), std::end(g_buttons), px, py)) {
+			g_seq_on_ui = true;
+			g_flash_ms[b - g_buttons] = d2ds_now_ms();
+			press(*b);
+			LOG_BUTTON(b->label);
+			return true;
+		}
+		if (auto b = hit(std::begin(g_weapon_areas), std::end(g_weapon_areas), px, py)) {
+			g_seq_on_ui = true;
+			press(*b);
+			LOG_BUTTON(b->label);
+			return true;
+		}
+		g_seq_on_ui = py >= panel_y1 || px >= panel_x0;	/* rest of the status bar / button panel: no map gestures */
+		return g_seq_on_ui;
+	case 1:	/* UP */
+	case 3:	/* CANCEL */
+		release_held();
+		if (g_seq_on_ui) {
+			g_seq_on_ui = false;
+			return true;
+		}
+		return false;
+	default:
+		return g_seq_on_ui;
+	}
+}
+
+/* A bevelled frame: light top/left and dark bottom/right (raised), or the
+ * other way round (sunk), t pixels thick, like the status bar's metal. */
+void bevel(dcx::grs_canvas &canvas, int x0, int y0, int x1, int y1, int t, dcx::color_palette_index light, dcx::color_palette_index dark)
+{
+	using namespace dcx;
+	gr_rect(canvas, x0, y0, x1, y0 + t - 1, light);
+	gr_rect(canvas, x0, y0, x0 + t - 1, y1, light);
+	gr_rect(canvas, x0 + 1, y1 - t + 1, x1, y1, dark);
+	gr_rect(canvas, x1 - t + 1, y0 + 1, x1, y1, dark);
+}
+
+/* the weapon's picture from the game data, as the status bar's weapon windows show it */
+dcx::grs_bitmap *weapon_icon(const int id)
+{
+	using namespace dcx;
+	using namespace dsx;
+	if (id < 0)
+		return nullptr;
+	auto &wi = Weapon_info[weapon_id_type(id)];
+	const auto picture = (Piggy_hamfile_version >= pig_hamfile_version::_3 && static_cast<uint16_t>(wi.hires_picture)) ? wi.hires_picture : wi.picture;
+	if (!static_cast<uint16_t>(picture))
+		return nullptr;
+	PIGGY_PAGE_IN(picture);
+	auto &bm = GameBitmaps[picture];
+	return bm.bm_w > 0 && bm.bm_h > 0 ? &bm : nullptr;
+}
+
+/* label text centred line by line in [x0, x1], its first line at y */
+void centred_label(dcx::grs_canvas &canvas, const dcx::grs_font &font, const int x0, const int x1, int y, const char *text)
+{
+	using namespace dcx;
+	char line[32];
+	for (const char *p = text; *p;) {
+		const char *const nl = std::strchr(p, '\n');
+		const size_t n = std::min(sizeof line - 1, nl ? size_t(nl - p) : std::strlen(p));
+		std::memcpy(line, p, n);
+		line[n] = 0;
+		const auto sz = gr_get_string_size(font, line);
+		gr_string(canvas, font, (x0 + x1 - int(sz.width)) / 2, y, line);
+		y += LINE_SPACING(font, font);
+		if (!nl)
+			break;
+		p = nl + 1;
+	}
+}
+
+void draw_buttons(dcx::grs_canvas &canvas, const int w)
+{
+	using namespace dcx;
+	using namespace dsx;
+	auto &font = *GAME_FONT;
+	const uint32_t now = d2ds_now_ms();
+	/* the panel: grey-blue metal like the status bar, sunk edge towards the map */
+	const auto metal = BM_XRGB(11, 11, 10), metal_light = BM_XRGB(20, 20, 19), metal_dark = BM_XRGB(4, 4, 4);
+	gr_rect(canvas, panel_x0, 0, w - 1, panel_y1 - 1, metal);
+	gr_rect(canvas, panel_x0, 0, panel_x0 + 2, panel_y1 - 1, metal_dark);
+	gr_rect(canvas, panel_x0 + 3, 0, panel_x0 + 4, panel_y1 - 1, metal_light);
+	for (unsigned i = 0; i < std::size(g_buttons); i++) {
+		const auto &b = g_buttons[i];
+		const bool lit = (g_held == &b) || now - g_flash_ms[i] < 200;
+		/* raised metal frame (pressed: sunk), black window inside like the weapon boxes */
+		bevel(canvas, b.x0, b.y0, b.x1, b.y1, 4, lit ? metal_dark : metal_light, lit ? metal_light : metal_dark);
+		const int wx0 = b.x0 + 8, wy0 = b.y0 + 8, wx1 = b.x1 - 8, wy1 = b.y1 - 8;
+		bevel(canvas, wx0, wy0, wx1, wy1, 2, metal_dark, metal_light);
+		gr_rect(canvas, wx0 + 2, wy0 + 2, wx1 - 2, wy1 - 2, lit ? BM_XRGB(0, 9, 0) : BM_XRGB(0, 0, 0));
+
+		const auto sz = gr_get_string_size(font, b.label);
+		const int label_y = wy1 - 6 - int(sz.height);
+		if (auto *const bm = weapon_icon(b.icon_weapon)) {
+			/* at the status bar's 2x, smaller if it does not fit above the label */
+			const int aw = wx1 - wx0 - 12, ah = label_y - wy0 - 10;
+			const float k = std::min({2.0f, float(aw) / bm->bm_w, float(ah) / bm->bm_h});
+			const int dw = int(bm->bm_w * k), dh = int(bm->bm_h * k);
+			ogl_ubitmapm_cs(canvas, (wx0 + wx1 - dw) / 2, wy0 + 4 + (ah - dh) / 2 + 2, dw, dh, *bm, 255);
+			gr_set_fontcolor(canvas, lit ? BM_XRGB(31, 31, 18) : BM_XRGB(0, 24, 0), -1);
+			centred_label(canvas, font, wx0, wx1, label_y, b.label);
+		} else {
+			gr_set_fontcolor(canvas, lit ? BM_XRGB(31, 31, 18) : BM_XRGB(0, 24, 0), -1);
+			centred_label(canvas, font, wx0, wx1, (wy0 + wy1 - int(sz.height)) / 2, b.label);
+		}
+	}
+}
+
+void apply_gestures(int w, int h, int full_h)
 {
 	d2ds_touch_event ev[64];
 	const unsigned n = d2ds_bottom_pop_events(ev, 64);
@@ -89,6 +296,10 @@ void apply_gestures(int w, int h)
 	const float aspect = float(h) / float(w ? w : 1);
 	for (unsigned i = 0; i < n; i++) {
 		const auto &e = ev[i];
+		if (ui_touch(e, w, full_h)) {
+			g.pointers = 0;
+			continue;
+		}
 		switch (e.action) {
 		case 0:	/* ACTION_DOWN */
 			if (e.ms - g.last_down_ms < 350 && std::hypot(e.x0 - g.last_down_x, (e.y0 - g.last_down_y) * aspect) < 0.06f)
@@ -185,12 +396,13 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	scr.sc_canvas.cv_bitmap.bm_h = h;
 
 	const int map_h = int(h * 2 / 2.6);	/* where the status bar begins (update_cockpits) */
-	if (!g_map_canvas || g_map_canvas_h != map_h || g_map_canvas_w != w) {
-		g_map_canvas = gr_create_sub_canvas(canvas, 0, 0, w, map_h);
-		g_map_canvas_w = w;
+	const int map_w = std::min(w, panel_x0);	/* the button panel is right of the map */
+	if (!g_map_canvas || g_map_canvas_h != map_h || g_map_canvas_w != map_w) {
+		g_map_canvas = gr_create_sub_canvas(canvas, 0, 0, map_w, map_h);
+		g_map_canvas_w = map_w;
 		g_map_canvas_h = map_h;
 	}
-	apply_gestures(w, map_h);
+	apply_gestures(w, map_h, h);
 	const vms_angvec angles{g_cam.pitch, 0, g_cam.heading};
 	d2ds_live_automap_draw(*g_map_canvas, angles, g_cam.dist, g_cam.pan);
 	/* draw_automap_core ends with ogl_end_frame(), which sets the screen-size viewport */
@@ -210,7 +422,8 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	char buf[64];
 	gr_set_fontcolor(canvas, BM_XRGB(20, 31, 20), -1);	/* GAME_FONT is monochrome: needs a colour */
 	snprintf(buf, sizeof buf, "FPS %.0f / %.0f", g_top_fps, g_bottom_fps);
-	gr_string(canvas, font, w - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
+	gr_string(canvas, font, panel_x0 - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
+	draw_buttons(canvas, w);
 	draw_touch_dots(canvas, w, h);	/* touches are normalised to the whole bottom screen */
 	g_last_level_frame_ms = d2ds_now_ms();
 }
