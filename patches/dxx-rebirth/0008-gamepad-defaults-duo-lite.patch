@@ -1,0 +1,92 @@
+diff --git a/common/arch/sdl/gamecontroller.cpp b/common/arch/sdl/gamecontroller.cpp
+index 5d04710bf..8394d8226 100644
+--- a/common/arch/sdl/gamecontroller.cpp
++++ b/common/arch/sdl/gamecontroller.cpp
+@@ -158,7 +158,7 @@ constexpr auto gc_key_map{[]() {
+ 	gc_key_map[SDL_CONTROLLER_BUTTON_DPAD_DOWN] = KEY_DOWN;
+ 	gc_key_map[SDL_CONTROLLER_BUTTON_DPAD_LEFT] = KEY_LEFT;
+ 	gc_key_map[SDL_CONTROLLER_BUTTON_DPAD_RIGHT] = KEY_RIGHT;
+-	gc_key_map[SDL_CONTROLLER_BUTTON_START] = KEY_PAUSE;
++	gc_key_map[SDL_CONTROLLER_BUTTON_START] = KEY_ESC;	// menu / back; in game: the game menu
+ 	gc_key_map[SDL_CONTROLLER_BUTTON_BACK] = KEY_ESC;
+ 	gc_key_map[SDL_CONTROLLER_BUTTON_LEFTSTICK] = KEY_F4 + KEY_SHIFTED; // Guidebot menu (D2)
+ 	// Left stick axis-buttons map to arrows for menu navigation
+diff --git a/similar/main/gamecntl.cpp b/similar/main/gamecntl.cpp
+index f8f76c1e3..8afff409b 100644
+--- a/similar/main/gamecntl.cpp
++++ b/similar/main/gamecntl.cpp
+@@ -2216,6 +2216,7 @@ window_event_result ReadControls(const d_level_shared_robot_info_state &LevelSha
+ 	{
+ 		const auto button = event_joystick_get_button(event);
+ 		if (button == SDL_CONTROLLER_BUTTON_BACK ||
++			button == SDL_CONTROLLER_BUTTON_START ||
+ 			button == SDL_CONTROLLER_BUTTON_LEFTSTICK)
+ 		{
+ 			const auto &joy_settings = PlayerCfg.KeySettings.Joystick;
+diff --git a/similar/main/kconfig.cpp b/similar/main/kconfig.cpp
+index a7ab45b86..5efb56803 100644
+--- a/similar/main/kconfig.cpp
++++ b/similar/main/kconfig.cpp
+@@ -616,17 +616,17 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
+ 		// Reverse (unbound, using throttle axis)
+ 		0xff,
+ 		// Fire flare
+-		SDL_CONTROLLER_BUTTON_Y,
++		SDL_CONTROLLER_BUTTON_DPAD_DOWN,
+ 		// Slide on (unbound)
+ 		0xff,
+ 		// Slide left (unbound)
+ 		0xff,
+ 		// Slide right (unbound)
+ 		0xff,
+-		// Slide up (unbound)
+-		0xff,
+-		// Slide down (unbound)
+-		0xff,
++		// Slide up
++		SDL_CONTROLLER_BUTTON_B,
++		// Slide down
++		SDL_CONTROLLER_BUTTON_X,
+ 		// Bank on (unbound)
+ 		0xff,
+ 		// Bank left
+@@ -643,12 +643,12 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
+ 		0xff, 0,
+ 		// Bank L/R (unbound)
+ 		0xff, 0,
+-		// Throttle
+-		SDL_CONTROLLER_AXIS_LEFTY, 0,
+-		// Rear view
+-		SDL_CONTROLLER_BUTTON_X,
++		// Throttle (inverted: SDL reports stick-up as negative, so up = forward)
++		SDL_CONTROLLER_AXIS_LEFTY, 1,
++		// Rear view (unbound)
++		0xff,
+ 		// Drop bomb
+-		SDL_CONTROLLER_BUTTON_B,
++		SDL_CONTROLLER_BUTTON_Y,
+ 		// Afterburner
+ 		SDL_CONTROLLER_BUTTON_A,
+ 		// Cycle primary
+@@ -662,7 +662,7 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
+ 		0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff, 0xff,
+ 		0xff, 0xff, 0xff,
+ 		// Automap
+-		SDL_CONTROLLER_BUTTON_DPAD_DOWN, 0xff,
++		SDL_CONTROLLER_BUTTON_BACK, 0xff,
+ 		// Energy->Shield (unbound)
+ 		0xff, 0xff,
+ 		// Remaining (unbound)
+diff --git a/similar/main/playsave.cpp b/similar/main/playsave.cpp
+index 356034eb9..62bd2906d 100644
+--- a/similar/main/playsave.cpp
++++ b/similar/main/playsave.cpp
+@@ -283,7 +283,7 @@ void new_player_config()
+ 	}
+ 	{
+ 		auto &j = PlayerCfg.JoystickDead;
+-		j[player_config_joystick_index::turn_lr] = j[player_config_joystick_index::pitch_ud] = j[player_config_joystick_index::slide_lr] = j[player_config_joystick_index::slide_ud] = j[player_config_joystick_index::bank_lr] = j[player_config_joystick_index::throttle] = 4;
++		j[player_config_joystick_index::turn_lr] = j[player_config_joystick_index::pitch_ud] = j[player_config_joystick_index::slide_lr] = j[player_config_joystick_index::slide_ud] = j[player_config_joystick_index::bank_lr] = j[player_config_joystick_index::throttle] = 2;	/* x8/128: 12.5% */
+ 	}
+ 	{
+ 		auto &j = PlayerCfg.JoystickLinear;
