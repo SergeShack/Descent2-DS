@@ -89,3 +89,8 @@ Copying game data from a PC with the Duo on adb:
 ```
 adb push descent2.hog descent2.ham descent2.s11 descent2.s22 *.pig /sdcard/Android/data/io.github.sergeshack.descent2ds/files/data/
 ```
+
+## Local settings
+
+Copy `local.env.example` to `local.env` and set the Duo's adb serial (`DUO_ADB_SERIAL`),
+and if needed the adb binary (`ADB`) and the toolchain's env.sh (`OPENMW_DS_ENV`).

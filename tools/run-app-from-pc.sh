@@ -3,7 +3,10 @@
 # (streamed: the Duo's 256 KiB buffer is pruned), screenshots of both screens
 # and window dumps:  ./run-app.sh [seconds] [label]
 set -u
-ADB=/c/android-sdk/platform-tools/adb.exe
+# Settings (adb serial of the Duo, adb binary): local.env, see local.env.example.
+D2DS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$D2DS_ROOT/local.env" ] && . "$D2DS_ROOT/local.env"
+ADB=${ADB:-adb}
 S=${DUO_ADB_SERIAL:?set DUO_ADB_SERIAL to the Duo’s adb serial (ip:port) in local.env}
 SEC=${1:-20}; LABEL=${2:-app}
 PKG=io.github.sergeshack.descent2ds

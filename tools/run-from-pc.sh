@@ -1,7 +1,10 @@
 #!/usr/bin/env bash
 # Runs the probe on the Duo Lite over adb: ./run.sh presentation|activity [seconds]
 set -u
-ADB=/c/android-sdk/platform-tools/adb.exe
+# Settings (adb serial of the Duo, adb binary): local.env, see local.env.example.
+D2DS_ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+[ -f "$D2DS_ROOT/local.env" ] && . "$D2DS_ROOT/local.env"
+ADB=${ADB:-adb}
 S=${DUO_ADB_SERIAL:?set DUO_ADB_SERIAL to the Duo’s adb serial (ip:port) in local.env}
 MODE=${1:-presentation}; SEC=${2:-30}
 PKG=io.github.sergeshack.descent2ds.probe

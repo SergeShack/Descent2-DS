@@ -39,7 +39,8 @@ if grep -E "^[^ ]+\.(cpp|h):[0-9]+:[0-9]+: (fatal )?error:" "$D/logs/scons.log" 
 fi
 mkdir -p "$GEN"
 cp "$OUT/dxxsconf.h" "$GEN/dxxsconf.h"
-cp "$OUT/d2x-rebirth/kconfig.udlr.h" "$GEN/kconfig.udlr.h"
+# the header names the path it was generated from: write a placeholder instead
+sed "s#$D#<build-dir>#g" "$OUT/d2x-rebirth/kconfig.udlr.h" > "$GEN/kconfig.udlr.h"
 sed -i "1,3s|_HOME_USER_DESCENT2_DS_BUILD_OUT_SCONS_||" "$GEN/dxxsconf.h"
 python3 - "$OUT/compile_commands.json" "$GEN/sources.txt" <<'EOF'
 import json, sys
