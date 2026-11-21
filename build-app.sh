@@ -8,6 +8,15 @@ set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/env.sh"
 TASK=${1:-assembleDebug}
+case "$TASK" in
+  *Release*)
+    K=${RELEASE_KEYSTORE:-${D2DS_KEYSTORE:-}}
+    if [ -z "$K" ] || [ ! -f "$K" ] || [ -z "${RELEASE_KEYSTORE_PASSWORD:-${D2DS_KEYSTORE_PASSWORD:-}}" ] || [ -z "${RELEASE_KEY_ALIAS:-${D2DS_KEY_ALIAS:-}}" ]; then
+      echo "build-app.sh: a release build needs the signing key: set RELEASE_KEYSTORE (an existing file)," >&2
+      echo "  RELEASE_KEY_ALIAS and RELEASE_KEYSTORE_PASSWORD in local.env (see local.env.example)." >&2
+      exit 2
+    fi ;;
+esac
 mkdir -p "$D/logs"
 "$D/fetch-deps.sh"
 "$D/tools/prepare-dxx-src.sh"

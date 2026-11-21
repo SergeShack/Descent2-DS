@@ -66,16 +66,20 @@ android {
     }
 
     /* Release signing from the environment (local.env, sourced by env.sh):
-     * D2DS_KEYSTORE, D2DS_KEYSTORE_PASSWORD, D2DS_KEY_ALIAS, D2DS_KEY_PASSWORD.
-     * Without them the release APK is left unsigned. */
-    val keystore = System.getenv("D2DS_KEYSTORE")
-    if (!keystore.isNullOrEmpty()) {
+     * RELEASE_KEYSTORE, RELEASE_KEY_ALIAS, RELEASE_KEYSTORE_PASSWORD and
+     * optionally RELEASE_KEY_PASSWORD (default: the store password). The
+     * D2DS_KEYSTORE / D2DS_KEY_ALIAS / D2DS_KEYSTORE_PASSWORD / D2DS_KEY_PASSWORD
+     * names work too. build-app.sh refuses a release build without them. */
+    fun env(vararg names: String) = names.firstNotNullOfOrNull { System.getenv(it)?.takeIf(String::isNotEmpty) }
+    val keystore = env("RELEASE_KEYSTORE", "D2DS_KEYSTORE")
+    if (keystore != null) {
+        val storePass = env("RELEASE_KEYSTORE_PASSWORD", "D2DS_KEYSTORE_PASSWORD")
         signingConfigs {
             create("release") {
                 storeFile = file(keystore)
-                storePassword = System.getenv("D2DS_KEYSTORE_PASSWORD")
-                keyAlias = System.getenv("D2DS_KEY_ALIAS")
-                keyPassword = System.getenv("D2DS_KEY_PASSWORD")
+                storePassword = storePass
+                keyAlias = env("RELEASE_KEY_ALIAS", "D2DS_KEY_ALIAS")
+                keyPassword = env("RELEASE_KEY_PASSWORD", "D2DS_KEY_PASSWORD") ?: storePass
             }
         }
         buildTypes {
