@@ -23,7 +23,7 @@
  * GyroInvertPitch and saves the file.
  *   GyroLog=1              log rate statistics (G0 measurements)
  *   ShowFPS=0              1 = FPS counters on both screens (debugging)
- *   ScreenLayout=0         0 = full view on top, map + status bar + buttons below;
+ *   ScreenLayout=1         0 = full view on top, map + status bar + buttons below;
  *                          1 = cockpit on top, map + buttons below (Options > Graphics)
  */
 #include "dxxsconf.h"
@@ -53,7 +53,7 @@ struct gyro_settings {
 	int invert_pitch = 0;
 	int log = 1;
 	int show_fps = 0;
-	int layout = 0;	/* 0 = full view on top, status bar below; 1 = cockpit on top, map below */	/* FPS counters on both screens (debugging) */
+	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
 bool g_loaded;

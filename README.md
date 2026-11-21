@@ -61,9 +61,9 @@ game over adb and saves logcat and screenshots of both screens to `logs/`.
 Options > Graphics > *Cockpit on top screen* picks the layout; it switches at
 once and is remembered:
 
+- on (default): the D2 cockpit with its full HUD on top (F3 cycles it); the map
+  at full height and the buttons below
 - off: the full view on top; map, buttons and the D2 status bar below
-- on: the D2 cockpit with its full HUD on top (F3 cycles it); the map at full
-  height and the buttons below
 
 The map on the bottom screen follows the ship. One finger drags to orbit it,
 two fingers pinch to zoom and drag to pan, a double tap resets the view.
