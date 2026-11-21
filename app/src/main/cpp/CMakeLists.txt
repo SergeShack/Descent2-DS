@@ -44,6 +44,18 @@ endforeach()
 set(SDL2IMAGE_PCX ON CACHE BOOL "" FORCE)
 add_subdirectory(${TP}/SDL_image SDL2_image-build)
 
+# libADLMIDI (OPL3 FM synthesis for the HMP/MIDI music). DXX loads it at run
+# time with dlopen("libADLMIDI.so") (adlmidi=runtime), and uses the DOSBox
+# emulator, the light one; the heavy emulators are left out.
+set(libADLMIDI_SHARED ON CACHE BOOL "" FORCE)
+set(libADLMIDI_STATIC OFF CACHE BOOL "" FORCE)
+foreach(opt USE_NUKED_EMULATOR USE_OPAL_EMULATOR USE_JAVA_EMULATOR USE_ESFMU_EMULATOR USE_MAME_EMULATOR USE_YMFM_EMULATOR
+            WITH_MIDIPLAY WITH_VLC_PLUGIN WITH_OLD_UTILS WITH_MUS2MID WITH_XMI2MID WITH_MIDIDUMP EXAMPLE_SDL2_AUDIO WITH_HQ_RESAMPLER)
+  set(${opt} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(USE_DOSBOX_EMULATOR ON CACHE BOOL "" FORCE)
+add_subdirectory(${TP}/libADLMIDI libADLMIDI-build)
+
 set(BUILD_SHARED_LIBS OFF)
 # PhysFS straight from its sources: its CMakeLists adds an "uninstall" target
 # that clashes with SDL's.
@@ -93,3 +105,5 @@ set_source_files_properties(${DXX}/similar/main/inferno.cpp PROPERTIES
   COMPILE_DEFINITIONS "DXX_SHAREPATH=\"/nonexistent/d2x-rebirth/\";DXX_git_commit=android;DXX_git_describe=d2ds;SDL_MAIN_HANDLED;main=d2x_engine_main")
 target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static GLESv1_CM EGL android log)
 target_link_options(main PRIVATE "-Wl,-z,max-page-size=16384")
+# Not linked (dlopen), but built and packaged with the APK.
+add_dependencies(main ADLMIDI_shared)

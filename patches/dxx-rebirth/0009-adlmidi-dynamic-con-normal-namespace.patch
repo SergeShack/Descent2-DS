@@ -1,0 +1,26 @@
+diff --git a/common/music/adlmidi_dynamic.cpp b/common/music/adlmidi_dynamic.cpp
+index 024bd33f5..ce891c0d4 100644
+--- a/common/music/adlmidi_dynamic.cpp
++++ b/common/music/adlmidi_dynamic.cpp
+@@ -52,7 +52,7 @@ static ADL_MIDIPlayer *adl_init_failure(long)
+ 
+ static void reported_failed_load_function(const char *const name)
+ {
+-	con_printf(CON_NORMAL, "ADLMIDI: failed to load the dynamic function \"%s\"", name);
++	con_printf(dcx::CON_NORMAL, "ADLMIDI: failed to load the dynamic function \"%s\"", name);
+ }
+ 
+ template <class F>
+@@ -94,10 +94,10 @@ static ADL_MIDIPlayer *adl_init_first_call(long sample_rate)
+ 		if (handle)
+ 			dlclose(handle);
+ 		else
+-			con_printf(CON_NORMAL, "ADLMIDI: failed to load the dynamic library \"%s\"", library_name);
++			con_printf(dcx::CON_NORMAL, "ADLMIDI: failed to load the dynamic library \"%s\"", library_name);
+ 	}
+ 	else
+-		con_printf(CON_NORMAL, "ADLMIDI: loaded the dynamic OPL3 synthesizer");
++		con_printf(dcx::CON_NORMAL, "ADLMIDI: loaded the dynamic OPL3 synthesizer");
+ 	return adl_init(sample_rate);
+ }
+ 

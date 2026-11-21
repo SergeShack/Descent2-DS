@@ -26,7 +26,7 @@ set +e
   CPPFLAGS="-I$P/include -I$P/include/SDL2 -DANDROID" \
   LINKFLAGS="-L$P/lib -shared" \
   host_platform=linux sdl2=1 opengl=1 opengles=1 opengles_lib=GLESv1_CM egl_lib=EGL \
-  sdlmixer=1 sdlimage=1 screenshot=none editor=0 \
+  sdlmixer=1 sdlimage=1 screenshot=none adlmidi=runtime editor=0 \
   words_need_alignment=0 max_joysticks=8 lto=0 pch=0 syspch=0 \
   git_describe_version=0 git_status=0 show_tool_version=0 show_linker_version=0 show_assembler_version=0 \
   record_sconf_results=1 compilation_database="$OUT/compile_commands.json" \

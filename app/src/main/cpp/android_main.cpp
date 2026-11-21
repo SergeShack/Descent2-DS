@@ -19,6 +19,7 @@
 #include <sys/stat.h>
 #include <cstdio>
 #include <cstdlib>
+#include <cstring>
 #include <string>
 #include <vector>
 
@@ -54,6 +55,26 @@ static void write_if_missing(const std::string &path, const char *text)
 		fputs(text, f);
 		fclose(f);
 		LOG("wrote %s", path.c_str());
+	}
+}
+
+/* Appends "key=value" to a descent.cfg-style file unless some line already sets key. */
+static void append_cfg_if_missing(const std::string &path, const char *key, const char *value)
+{
+	const size_t klen = strlen(key);
+	if (FILE *f = fopen(path.c_str(), "r")) {
+		char line[512];
+		while (fgets(line, sizeof line, f))
+			if (!strncmp(line, key, klen) && line[klen] == '=') {
+				fclose(f);
+				return;
+			}
+		fclose(f);
+	}
+	if (FILE *f = fopen(path.c_str(), "a")) {
+		fprintf(f, "%s=%s\n", key, value);
+		fclose(f);
+		LOG("descent.cfg: added %s=%s", key, value);
 	}
 }
 
@@ -130,6 +151,12 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 		         w, h, h / a, w / a);
 		write_if_missing(user + "descent.cfg", cfg);
 	}
+	/* Music through libADLMIDI (OPL3 FM, like the DOS game on an AdLib/SB card):
+	 * bank 6 = "HMI (Descent 2)", 2 chips (DXX's default of 6 is heavy for this CPU).
+	 * Added to configs that predate it, so existing installs get it too. */
+	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_Enabled", "1");
+	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_Bank", "6");
+	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_NumberOfChips", "2");
 	LOG("data dir %s, user dir %s, screen %dx%d", data.c_str(), user.c_str(), w, h);
 
 	std::string hog;

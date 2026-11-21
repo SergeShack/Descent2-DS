@@ -52,6 +52,7 @@ common/misc/physfsx.cpp
 common/misc/strutil.cpp
 common/misc/vgrphys.cpp
 common/misc/vgwphys.cpp
+common/music/adlmidi_dynamic.cpp
 d2x-rebirth/libmve/decoder16.cpp
 d2x-rebirth/libmve/decoder8.cpp
 d2x-rebirth/libmve/mve_audio.cpp
