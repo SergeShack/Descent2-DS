@@ -14,7 +14,7 @@ shareware demo).
 
 - Retroid Pocket Duo Lite (Android 15)
 - Descent 2 game files: `descent2.hog`, `descent2.ham`, `descent2.s11`,
-  `descent2.s22` and the `*.pig` files (or `d2demo.hog` etc. of the demo)
+  `descent2.s22` and the `*.pig` files, or the free demo's files (see Installing)
 - To build: a Linux machine with JDK 21, Android SDK (platform android-37,
   build-tools 36.0.0), NDK 29.0.14206865, CMake 3.22.1 with ninja, git and
   Python 3; Gradle comes through the wrapper.
@@ -48,6 +48,16 @@ env.sh (`OPENMW_DS_ENV`).
 ```
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb push descent2.hog descent2.ham descent2.s11 descent2.s22 *.pig \
+    /sdcard/Android/data/io.github.sergeshack.descent2ds/files/data/
+```
+
+No copy of the game? The free Descent 2 demo (Interplay, 1996) works too:
+it is on the Internet Archive as [Descent 2 Demo](https://archive.org/details/descent-2-demo).
+From its CD image copy `D2DEMO.HOG`, `D2DEMO.HAM` and `D2DEMO.PIG` (and
+`D2DEMO.DEM`, a recorded demo, if you like) to the same folder:
+
+```
+adb push D2DEMO.HOG D2DEMO.HAM D2DEMO.PIG \
     /sdcard/Android/data/io.github.sergeshack.descent2ds/files/data/
 ```
 
