@@ -16,6 +16,16 @@ bool d2ds_bottom_begin(int *w, int *h);
 void d2ds_bottom_end();
 /* Between begin and end: recent touches, newest first; total = touches ever. */
 unsigned d2ds_bottom_touches(d2ds_touch *out, unsigned max, unsigned *total);
+
+/* Raw touch events in order, for gestures: first two pointers of each event. */
+struct d2ds_touch_event {
+	int action;		/* MotionEvent action (masked) */
+	int pointers;	/* pointer count */
+	float x0, y0, x1, y1;	/* 0..1 */
+	uint32_t ms;
+};
+/* Between begin and end (lock held): takes the queued events, oldest first. */
+unsigned d2ds_bottom_pop_events(d2ds_touch_event *out, unsigned max);
 uint32_t d2ds_now_ms();
 
 /* Called by the engine right after each top-screen swap (patch 0010). */

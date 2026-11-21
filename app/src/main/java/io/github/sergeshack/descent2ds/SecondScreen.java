@@ -17,7 +17,7 @@ final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchListener
 
     static native void nSurfaceChanged(android.view.Surface s, int w, int h);
     static native void nSurfaceDestroyed();
-    static native void nTouch(float x, float y, int action, int pointers);
+    static native void nTouch(int action, int pointers, float x0, float y0, float x1, float y1);
 
     static SurfaceView create(Context c) {
         SurfaceView sv = new SurfaceView(c);
@@ -41,21 +41,18 @@ final class SecondScreen implements SurfaceHolder.Callback, View.OnTouchListener
     }
 
     @Override public boolean onTouch(View v, MotionEvent e) {
-        final int a = e.getActionMasked();
-        final int idx = e.getActionIndex();
-        // Each finger that goes down or moves is reported with its own position.
-        if (a == MotionEvent.ACTION_MOVE) {
-            for (int i = 0; i < e.getPointerCount(); i++)
-                send(v, e.getX(i), e.getY(i), a, e.getPointerCount());
-        } else {
-            send(v, e.getX(idx), e.getY(idx), a, e.getPointerCount());
+        // The first two pointers of every event, normalised; the engine does the gestures.
+        final float w = Math.max(1, v.getWidth()), h = Math.max(1, v.getHeight());
+        final int n = e.getPointerCount();
+        int a = e.getActionMasked();
+        float x0 = e.getX(0) / w, y0 = e.getY(0) / h;
+        float x1 = n > 1 ? e.getX(1) / w : x0, y1 = n > 1 ? e.getY(1) / h : y0;
+        if (a == MotionEvent.ACTION_POINTER_DOWN || a == MotionEvent.ACTION_POINTER_UP) {
+            // put the pointer that went down/up first, so a dot is drawn where it is
+            final int i = e.getActionIndex();
+            if (i > 0) { x0 = e.getX(i) / w; y0 = e.getY(i) / h; }
         }
+        try { nTouch(a, n, x0, y0, x1, y1); } catch (UnsatisfiedLinkError ignored) {}
         return true;
-    }
-
-    private static void send(View v, float x, float y, int action, int pointers) {
-        try {
-            nTouch(x / Math.max(1, v.getWidth()), y / Math.max(1, v.getHeight()), action, pointers);
-        } catch (UnsatisfiedLinkError ignored) {}
     }
 }

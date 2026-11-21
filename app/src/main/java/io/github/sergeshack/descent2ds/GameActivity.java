@@ -1,9 +1,15 @@
 package io.github.sergeshack.descent2ds;
 
 import android.content.res.Configuration;
+import android.os.Build;
 import android.os.Bundle;
 import android.system.Os;
 import android.util.Log;
+import android.view.View;
+import android.view.Window;
+import android.view.WindowInsets;
+import android.view.WindowInsetsController;
+import android.view.WindowManager;
 
 import org.libsdl.app.SDLActivity;
 
@@ -37,6 +43,14 @@ public class GameActivity extends SDLActivity {
         }
         super.onCreate(savedInstanceState);
         instance = this;
+        keepFullscreen();
+        getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
+            // The bars come back whenever focus is on the other display; hide them again.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
+                    && insets.isVisible(WindowInsets.Type.systemBars()))
+                v.post(this::keepFullscreen);
+            return v.onApplyWindowInsets(insets);
+        });
         DualScreen.companionClass = CompanionActivity.class;
         dual = new DualScreen(this);
         Log.e(DualScreen.TAG, "GameActivity on display " + getWindowManager().getDefaultDisplay().getDisplayId()
@@ -50,6 +64,7 @@ public class GameActivity extends SDLActivity {
 
     @Override protected void onResume() {
         super.onResume();
+        keepFullscreen();
         dual.returnToGameDisplayIfMoved("resume");
         getWindow().getDecorView().post(() -> dual.ensureCompanion("resume", stopped));
     }
@@ -84,11 +99,43 @@ public class GameActivity extends SDLActivity {
      */
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         Log.e(DualScreen.TAG, "GameActivity focus=" + hasFocus);
+        keepFullscreen();
         if (!hasFocus && !isFinishing() && CompanionActivity.instance != null && DualScreen.companion(this) != null) {
             Log.e(DualScreen.TAG, "focus went to the bottom screen; the game keeps running");
             return;
         }
         super.onWindowFocusChanged(hasFocus);
+    }
+
+    /**
+     * The game's surface must stay 1920x1080. When the bottom screen holds focus,
+     * Android shows the system bars on the top display; without this the window
+     * is laid out around them, SDL's surface shrinks (to 1920x915) and the engine
+     * draws its menus smaller. Laid out over the bars, the surface keeps its size,
+     * and the bars are hidden again as soon as they show.
+     */
+    @SuppressWarnings("deprecation")
+    private void keepFullscreen() {
+        Window w = getWindow();
+        w.addFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN | WindowManager.LayoutParams.FLAG_LAYOUT_NO_LIMITS);
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) {
+            WindowManager.LayoutParams lp = w.getAttributes();
+            lp.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_SHORT_EDGES;
+            w.setAttributes(lp);
+        }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            w.setDecorFitsSystemWindows(false);
+            WindowInsetsController c = w.getInsetsController();
+            if (c != null) {
+                c.hide(WindowInsets.Type.systemBars());
+                c.setSystemBarsBehavior(WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE);
+            }
+        } else {
+            w.getDecorView().setSystemUiVisibility(View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                    | View.SYSTEM_UI_FLAG_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
+                    | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+        }
     }
 
     /** CompanionActivity went to the background on its own (HOME pressed on the bottom screen). */

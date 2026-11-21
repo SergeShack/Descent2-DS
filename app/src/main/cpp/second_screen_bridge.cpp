@@ -42,6 +42,10 @@ constexpr unsigned max_touches = 32;
 d2ds_touch g_touches[max_touches];	/* guarded, ring */
 unsigned g_touch_head, g_touch_total;
 
+constexpr unsigned max_events = 128;
+d2ds_touch_event g_events[max_events];	/* guarded, FIFO */
+unsigned g_ev_read, g_ev_write;
+
 uint32_t now_ms()
 {
 	timespec ts;
@@ -114,17 +118,21 @@ Java_io_github_sergeshack_descent2ds_SecondScreen_nSurfaceDestroyed(JNIEnv *, jc
 }
 
 JNIEXPORT void JNICALL
-Java_io_github_sergeshack_descent2ds_SecondScreen_nTouch(JNIEnv *, jclass, jfloat x, jfloat y, jint action, jint pointer)
+Java_io_github_sergeshack_descent2ds_SecondScreen_nTouch(JNIEnv *, jclass, jint action, jint pointers, jfloat x0, jfloat y0, jfloat x1, jfloat y1)
 {
+	const uint32_t ms = now_ms();
 	pthread_mutex_lock(&g_lock);
 	d2ds_touch &t = g_touches[g_touch_head];
-	t.x = x;
-	t.y = y;
+	t.x = x0;
+	t.y = y0;
 	t.action = action;
-	t.pointer = pointer;
-	t.ms = now_ms();
+	t.pointer = pointers;
+	t.ms = ms;
 	g_touch_head = (g_touch_head + 1) % max_touches;
-	g_touch_total++;
+	if (action == 0 /* DOWN */ || action == 5 /* POINTER_DOWN */)
+		g_touch_total++;
+	if (g_ev_write - g_ev_read < max_events)	/* drop when the engine is not reading (paused) */
+		g_events[g_ev_write++ % max_events] = {action, pointers, x0, y0, x1, y1, ms};
 	pthread_mutex_unlock(&g_lock);
 }
 
@@ -197,6 +205,15 @@ unsigned d2ds_bottom_touches(d2ds_touch *out, unsigned max, unsigned *total)
 	}
 	if (total)
 		*total = g_touch_total;
+	return n;
+}
+
+unsigned d2ds_bottom_pop_events(d2ds_touch_event *out, unsigned max)
+{
+	/* Called between begin and end: g_lock is already held (it is not recursive). */
+	unsigned n = 0;
+	while (g_ev_read != g_ev_write && n < max)
+		out[n++] = g_events[g_ev_read++ % max_events];
 	return n;
 }
 

@@ -1,0 +1,438 @@
+diff --git a/similar/main/automap.cpp b/similar/main/automap.cpp
+index 7691ef70d..13b60f279 100644
+--- a/similar/main/automap.cpp
++++ b/similar/main/automap.cpp
+@@ -108,10 +108,11 @@ struct Edge_info
+ 	ubyte num_faces;    // 1  bytes  // 31 bytes...
+ };
+ 
+-struct automap : ::dcx::window
++/* Descent2-DS: the automap's data, separate from the modal window, so that a
++ * second automap (the bottom screen's live map) can exist alongside it. */
++struct automap_data
+ {
+ 	static constexpr fix ZOOM_DEFAULT{i2f(20 * 10)};
+-	using ::dcx::window::window;
+ 	fix64			entry_time;
+ 	fix64			t1, t2;
+ 	static_assert(PF_WIGGLE < UINT8_MAX, "storing PF_WIGGLE into old_wiggle would truncate the value");
+@@ -203,14 +204,18 @@ namespace dsx {
+ 
+ namespace {
+ 
+-struct automap : ::dcx::automap
++struct automap_data : ::dcx::automap_data
+ {
+-	using ::dcx::automap::automap;
+ #if DXX_BUILD_DESCENT == 2
+ 	color_t white_63;
+ 	color_t blue_48;
+ 	color_t wall_revealed_color;
+ #endif
++};
++
++struct automap : ::dcx::window, automap_data
++{
++	using ::dcx::window::window;
+ 	control_info controls;
+ 	virtual window_event_result event_handler(const d_event &) override;
+ };
+@@ -232,7 +237,7 @@ static void init_automap_subcanvas(grs_subcanvas &view, grs_canvas &container)
+ 		gr_init_sub_canvas(view, container, (SWIDTH/23), (SHEIGHT/6), (SWIDTH/1.1), (SHEIGHT/1.45));
+ }
+ 
+-static void automap_build_edge_list(automap &am, int add_all_edges);
++static void automap_build_edge_list(automap_data &am, int add_all_edges);
+ }
+ 
+ }
+@@ -267,7 +272,7 @@ static void automap_clear_visited(d_level_unique_automap_state &LevelUniqueAutom
+ 	LevelUniqueAutomapState.Automap_visited = {};
+ }
+ 
+-static void init_automap_colors(automap &am)
++static void init_automap_colors(automap_data &am)
+ {
+ 	am.wall_normal_color = K_WALL_NORMAL_COLOR;
+ 	am.wall_door_color = K_WALL_DOOR_COLOR;
+@@ -278,7 +283,7 @@ static void init_automap_colors(automap &am)
+ 	am.green_31 = K_GREEN_31;
+ }
+ 
+-void adjust_segment_limit(automap &am, const unsigned SegmentLimit)
++void adjust_segment_limit(automap_data &am, const unsigned SegmentLimit)
+ {
+ 	const auto &depth_array{am.depth_array};
+ 	const auto predicate = [&depth_array, SegmentLimit](const segnum_t &e1) {
+@@ -303,7 +308,7 @@ namespace dsx {
+ 
+ namespace {
+ 
+-static void recompute_automap_segment_visibility(const d_level_unique_automap_state &LevelUniqueAutomapState, unsigned compute_depth_all_segments, const segnum_t initial_segnum, automap &am)
++static void recompute_automap_segment_visibility(const d_level_unique_automap_state &LevelUniqueAutomapState, unsigned compute_depth_all_segments, const segnum_t initial_segnum, automap_data &am)
+ {
+ #ifndef NDEBUG
+ 	if (Automap_debug_show_all_segments)
+@@ -388,7 +393,7 @@ void marker_delete_are_you_sure_menu::handle_selected_yes() const
+ 	MarkerState.HighlightMarker = game_marker_index::None;
+ }
+ 
+-void init_automap_colors(automap &am)
++void init_automap_colors(automap_data &am)
+ {
+ 	::dcx::init_automap_colors(am);
+ 	am.white_63 = gr_find_closest_color_current(63, 63, 63);
+@@ -475,9 +480,9 @@ xrange<game_marker_index> get_game_marker_range(const game_mode_flags game_mode,
+ 
+ namespace {
+ 
+-static void draw_all_edges(automap &am);
++static void draw_all_edges(automap_data &am);
+ #if DXX_BUILD_DESCENT == 2
+-static void DrawMarkerNumber(grs_canvas &canvas, const automap &am, const game_marker_index gmi, const player_marker_index pmi, const g3_draw_sphere_point &BasePoint)
++static void DrawMarkerNumber(grs_canvas &canvas, const automap_data &am, const game_marker_index gmi, const player_marker_index pmi, const g3_draw_sphere_point &BasePoint)
+ {
+ 	struct xy
+ 	{
+@@ -600,7 +605,7 @@ void DropBuddyMarker(object &objp)
+ 
+ namespace {
+ 
+-static void DrawMarkers(const g3_instance_context &viewer_context, fvcobjptr &vcobjptr, grs_canvas &canvas, automap &am)
++static void DrawMarkers(const g3_instance_context &viewer_context, fvcobjptr &vcobjptr, grs_canvas &canvas, automap_data &am)
+ {
+ 	static int cyc=10,cycdir=1;
+ 
+@@ -860,6 +865,93 @@ static void automap_apply_input(automap &am, const vms_matrix &plrorient, const
+ 	}
+ }
+ 
++/* Map lines, player, markers, hostages and keys, seen from am.view_position /
++ * am.viewMatrix, into canvas. Shared by the modal automap and the live map. */
++static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas &canvas, const fix eye)
++{
++	g3_start_frame(canvas);
++	render_start_frame();
++
++#if DXX_USE_STEREOSCOPIC_RENDER
++	// select stereo viewport/transform/buffer per left/right eye
++	if (VR_stereo != StereoFormat::None)
++		g3_stereo_frame(eye, VR_eye_offset);
++#endif
++
++	g3_set_view_matrix(am.view_position,am.viewMatrix,am.zoom);
++
++	draw_all_edges(am);
++
++	// Draw player...
++	const auto &self_ship_rgb{player_rgb[get_player_or_team_color(Netgame, Game_mode, Player_num)]};
++	const auto closest_color{BM_XRGB(self_ship_rgb.r, self_ship_rgb.g, self_ship_rgb.b)};
++	const g3_instance_context viewer_context{View_matrix, View_position};
++	draw_player(viewer_context, g3_draw_line_context{canvas, closest_color}, vcobjptr(get_local_player().objnum));
++
++#if DXX_BUILD_DESCENT == 2
++	DrawMarkers(viewer_context, vcobjptr, canvas, am);
++#endif
++	
++	// Draw player(s)...
++#if DXX_USE_MULTIPLAYER
++	const unsigned show_all_players{+(Game_mode & GM_MULTI_COOP) || underlying_value(Netgame.game_flag & netgame_rule_flags::show_all_players_on_automap)};
++	if (show_all_players || +(Game_mode & GM_TEAM))
++	{
++		const auto local_player_team{multi_get_team_from_player(Netgame, Player_num)};
++		const auto n_players{N_players};
++		for (const auto iu : xrange(n_players))
++		{
++			const auto i{static_cast<playernum_t>(iu)};
++			if (i == Player_num)
++				continue;
++			if (show_all_players || local_player_team == multi_get_team_from_player(Netgame, i))
++			{
++				auto &plr{*vcplayerptr(i)};
++				auto &objp{*vcobjptr(plr.objnum)};
++				if (objp.type == object_type::OBJ_PLAYER)
++				{
++					const auto &other_ship_rgb{player_rgb[get_player_or_team_color(Netgame, Game_mode, i)]};
++					draw_player(viewer_context, g3_draw_line_context{canvas, BM_XRGB(other_ship_rgb.r, other_ship_rgb.g, other_ship_rgb.b)}, objp);
++				}
++			}
++		}
++	}
++#endif
++
++	for (auto &obj : vcobjptr)
++	{
++		switch(obj.type)
++		{
++		case object_type::OBJ_HOSTAGE:
++			g3_draw_sphere(canvas, /* sphere_point = */ g3_rotate_point(obj.pos), obj.size, am.hostage_color);
++			break;
++		case object_type::OBJ_POWERUP:
++			if (LevelUniqueAutomapState.Automap_visited[obj.segnum]
++#ifndef NDEBUG
++				|| Automap_debug_show_all_segments
++#endif
++				)
++			{
++				unsigned r, g, b;
++				if (const auto id{get_powerup_id(obj)}; id == powerup_type_t::POW_KEY_RED)
++					r = 63 * 2, g = 5 * 2, b = 5 * 2;
++				else if (id == powerup_type_t::POW_KEY_BLUE)
++					r = 5 * 2, g = 5 * 2, b = 63 * 2;
++				else if (id == powerup_type_t::POW_KEY_GOLD)
++					r = 63 * 2, g = 63 * 2, b = 10 * 2;
++				else
++					break;
++				g3_draw_sphere(canvas, /* sphere_point = */ g3_rotate_point(obj.pos), obj.size * 4, /* color = */ gr_find_closest_color(r, g, b));
++			}
++			break;
++			default:
++				break;
++		}
++	}
++
++	g3_end_frame();
++}
++
+ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+ {
+ #if DXX_USE_STEREOSCOPIC_RENDER
+@@ -944,91 +1036,11 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+ 	if (eye == 0)
+ 		gr_clear_canvas(canvas, BM_XRGB(0,0,0));
+ 
+-	g3_start_frame(canvas);
+-	render_start_frame();
+-
+-#if DXX_USE_STEREOSCOPIC_RENDER
+-	// select stereo viewport/transform/buffer per left/right eye
+-	if (VR_stereo != StereoFormat::None)
+-		g3_stereo_frame(eye, VR_eye_offset);
+-#endif
+-
+ 	if (!PlayerCfg.AutomapFreeFlight)
+ 		am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
+ 
+ 	am.view_position.x += eye;	// stereo viewpoint offset
+-	g3_set_view_matrix(am.view_position,am.viewMatrix,am.zoom);
+-
+-	draw_all_edges(am);
+-
+-	// Draw player...
+-	const auto &self_ship_rgb{player_rgb[get_player_or_team_color(Netgame, Game_mode, Player_num)]};
+-	const auto closest_color{BM_XRGB(self_ship_rgb.r, self_ship_rgb.g, self_ship_rgb.b)};
+-	const g3_instance_context viewer_context{View_matrix, View_position};
+-	draw_player(viewer_context, g3_draw_line_context{canvas, closest_color}, vcobjptr(get_local_player().objnum));
+-
+-#if DXX_BUILD_DESCENT == 2
+-	DrawMarkers(viewer_context, vcobjptr, canvas, am);
+-#endif
+-	
+-	// Draw player(s)...
+-#if DXX_USE_MULTIPLAYER
+-	const unsigned show_all_players{+(Game_mode & GM_MULTI_COOP) || underlying_value(Netgame.game_flag & netgame_rule_flags::show_all_players_on_automap)};
+-	if (show_all_players || +(Game_mode & GM_TEAM))
+-	{
+-		const auto local_player_team{multi_get_team_from_player(Netgame, Player_num)};
+-		const auto n_players{N_players};
+-		for (const auto iu : xrange(n_players))
+-		{
+-			const auto i{static_cast<playernum_t>(iu)};
+-			if (i == Player_num)
+-				continue;
+-			if (show_all_players || local_player_team == multi_get_team_from_player(Netgame, i))
+-			{
+-				auto &plr{*vcplayerptr(i)};
+-				auto &objp{*vcobjptr(plr.objnum)};
+-				if (objp.type == object_type::OBJ_PLAYER)
+-				{
+-					const auto &other_ship_rgb{player_rgb[get_player_or_team_color(Netgame, Game_mode, i)]};
+-					draw_player(viewer_context, g3_draw_line_context{canvas, BM_XRGB(other_ship_rgb.r, other_ship_rgb.g, other_ship_rgb.b)}, objp);
+-				}
+-			}
+-		}
+-	}
+-#endif
+-
+-	for (auto &obj : vcobjptr)
+-	{
+-		switch(obj.type)
+-		{
+-		case object_type::OBJ_HOSTAGE:
+-			g3_draw_sphere(canvas, /* sphere_point = */ g3_rotate_point(obj.pos), obj.size, am.hostage_color);
+-			break;
+-		case object_type::OBJ_POWERUP:
+-			if (LevelUniqueAutomapState.Automap_visited[obj.segnum]
+-#ifndef NDEBUG
+-				|| Automap_debug_show_all_segments
+-#endif
+-				)
+-			{
+-				unsigned r, g, b;
+-				if (const auto id{get_powerup_id(obj)}; id == powerup_type_t::POW_KEY_RED)
+-					r = 63 * 2, g = 5 * 2, b = 5 * 2;
+-				else if (id == powerup_type_t::POW_KEY_BLUE)
+-					r = 5 * 2, g = 5 * 2, b = 63 * 2;
+-				else if (id == powerup_type_t::POW_KEY_GOLD)
+-					r = 63 * 2, g = 63 * 2, b = 10 * 2;
+-				else
+-					break;
+-				g3_draw_sphere(canvas, /* sphere_point = */ g3_rotate_point(obj.pos), obj.size * 4, /* color = */ gr_find_closest_color(r, g, b));
+-			}
+-			break;
+-			default:
+-				break;
+-		}
+-	}
+-
+-	g3_end_frame();
++	draw_automap_core(vcobjptr, am, canvas, eye);
+ 
+ 	SCREEN_SIZE_STEREO;
+ 	name_frame(canvas, am, dx, dy);
+@@ -1080,7 +1092,7 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+ #define MAP_BACKGROUND_FILENAME ((HIRESMODE && PHYSFS_exists("mapb.pcx")) ? "mapb.pcx" : "map.pcx")
+ #endif
+ 
+-static void recompute_automap_segment_visibility(const d_level_unique_automap_state &LevelUniqueAutomapState, const object &plrobj, automap &am)
++static void recompute_automap_segment_visibility(const d_level_unique_automap_state &LevelUniqueAutomapState, const object &plrobj, automap_data &am)
+ {
+ 	recompute_automap_segment_visibility(LevelUniqueAutomapState, +(plrobj.ctype.player_info.powerup_flags & player_flag::map_all), plrobj.segnum, am);
+ }
+@@ -1372,7 +1384,7 @@ void do_automap()
+ 
+ namespace {
+ 
+-void draw_all_edges(automap &am)
++void draw_all_edges(automap_data &am)
+ {
+ 	auto &canvas{am.automap_view};
+ 	auto &LevelSharedVertexState{LevelSharedSegmentState.get_vertex_state()};
+@@ -1457,7 +1469,7 @@ void draw_all_edges(automap &am)
+ //==================================================================
+ 
+ //finds edge, filling in edge_ptr. if found old edge, returns index, else return -1
+-static std::pair<Edge_info &, std::size_t> automap_find_edge(automap &am, const vertnum_t v0, const vertnum_t v1)
++static std::pair<Edge_info &, std::size_t> automap_find_edge(automap_data &am, const vertnum_t v0, const vertnum_t v1)
+ {
+ 	const auto &&hash_object{std::hash<vertnum_t>{}};
+ 	const auto initial_hash_slot{(hash_object(v0) ^ (hash_object(v1) << 10)) % am.max_edges};
+@@ -1480,7 +1492,7 @@ static std::pair<Edge_info &, std::size_t> automap_find_edge(automap &am, const
+ 	}
+ }
+ 
+-static void add_one_edge(automap &am, vertnum_t va, vertnum_t vb, const uint8_t color, const sidenum_t side, const segnum_t segnum, const uint8_t flags)
++static void add_one_edge(automap_data &am, vertnum_t va, vertnum_t vb, const uint8_t color, const sidenum_t side, const segnum_t segnum, const uint8_t flags)
+ {
+ 	if (std::cmp_greater_equal(am.num_edges, am.max_edges))
+ 	{
+@@ -1529,7 +1541,7 @@ static void add_one_edge(automap &am, vertnum_t va, vertnum_t vb, const uint8_t
+ 	e->flags |= flags;
+ }
+ 
+-static void add_one_unknown_edge(automap &am, vertnum_t va, vertnum_t vb)
++static void add_one_unknown_edge(automap_data &am, vertnum_t va, vertnum_t vb)
+ {
+ 	if ( va > vb )	{
+ 		std::swap(va, vb);
+@@ -1540,7 +1552,7 @@ static void add_one_unknown_edge(automap &am, vertnum_t va, vertnum_t vb)
+ 		ef.first.flags |= EF_FRONTIER;		// Mark as a border edge
+ }
+ 
+-static void add_segment_edges(fvcsegptr &vcsegptr, fvcwallptr &vcwallptr, automap &am, const vcsegptridx_t seg)
++static void add_segment_edges(fvcsegptr &vcsegptr, fvcwallptr &vcwallptr, automap_data &am, const vcsegptridx_t seg)
+ {
+ 	auto &ControlCenterState{LevelUniqueObjectState.ControlCenterState};
+ 	auto &WallAnims{GameSharedState.WallAnims};
+@@ -1685,7 +1697,7 @@ static void add_segment_edges(fvcsegptr &vcsegptr, fvcwallptr &vcwallptr, automa
+ 
+ // Adds all the edges from a segment we haven't visited yet.
+ 
+-static void add_unknown_segment_edges(automap &am, const shared_segment &seg)
++static void add_unknown_segment_edges(automap_data &am, const shared_segment &seg)
+ {
+ 	for (const auto &&[sn, child] : enumerate(seg.children))
+ 	{
+@@ -1702,7 +1714,7 @@ static void add_unknown_segment_edges(automap &am, const shared_segment &seg)
+ 	}
+ }
+ 
+-void automap_build_edge_list(automap &am, int add_all_edges)
++void automap_build_edge_list(automap_data &am, int add_all_edges)
+ {
+ 	// clear edge list
+ 	for (auto &i : unchecked_partial_range(am.edges.get(), am.max_edges))
+@@ -1874,3 +1886,73 @@ window_event_result MarkerInputMessage(int key, control_info &Controls)
+ #endif
+ 
+ }
++
++#if DXX_USE_SECOND_SCREEN
++namespace dsx {
++
++namespace {
++
++/* Descent2-DS: the live automap shown on the bottom screen. Its own edge list
++ * for the level, rebuilt on a new level and when the player enters another
++ * segment (that is when Automap_visited grows) or gets the full map, not every
++ * frame. The modal automap (do_automap) is unaffected. */
++struct live_automap_state
++{
++	std::unique_ptr<automap_data> am;
++	int level{-1};
++	unsigned num_segments{};
++	segnum_t last_seg{segment_none};
++	uint8_t map_all{};
++};
++
++live_automap_state live_automap;
++
++}
++
++void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const fix view_dist, const vms_vector &pan)
++{
++	auto &Objects{LevelUniqueObjectState.Objects};
++	auto &vcobjptr{Objects.vcptr};
++	auto &vmobjptr{Objects.vmptr};
++	auto &plrobj{get_local_plrobj()};
++	const unsigned num_segments{LevelSharedSegmentState.Num_segments};
++	auto &live{live_automap};
++	if (!live.am || live.level != Current_level_num || live.num_segments != num_segments)
++	{
++		live.am = std::make_unique<automap_data>();
++		auto &am{*live.am};
++		am.max_edges = num_segments * 12;
++		am.edges = std::make_unique<Edge_info[]>(am.max_edges);
++		am.drawingListBright = std::make_unique<Edge_info *[]>(am.max_edges);
++		init_automap_colors(am);
++		live.level = Current_level_num;
++		live.num_segments = num_segments;
++		live.last_seg = segment_none;
++	}
++	auto &am{*live.am};
++	const uint8_t map_all = +(plrobj.ctype.player_info.powerup_flags & player_flag::map_all);
++	if (plrobj.segnum != live.last_seg || map_all != live.map_all)
++	{
++		recompute_automap_segment_visibility(LevelUniqueAutomapState, plrobj, am);
++		live.last_seg = plrobj.segnum;
++		live.map_all = map_all;
++	}
++	gr_init_sub_canvas(am.automap_view, canvas, 0, 0, canvas.cv_bitmap.bm_w, canvas.cv_bitmap.bm_h);
++	vm_vec_add(am.view_target, plrobj.pos, pan);
++	const auto &&tempm{vm_angles_2_matrix(angles)};
++	vm_matrix_x_matrix(am.viewMatrix, plrobj.orient, tempm);
++	am.viewDist = view_dist;
++	am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
++	draw_automap_core(vcobjptr, am, am.automap_view, 0);
++}
++
++void d2ds_live_automap_view_axes(vms_vector &right, vms_vector &up)
++{
++	if (!live_automap.am)
++		return;
++	right = live_automap.am->viewMatrix.rvec;
++	up = live_automap.am->viewMatrix.uvec;
++}
++
++}
++#endif
