@@ -15,8 +15,8 @@
  *   GyroEnabled=0|1        state at start (R3 toggles at run time)
  *   GyroSensitivity=100    percent; 100 = turning the handheld at 180 deg/s
  *                          gives the ship's full turn rate
- *   GyroYawAxis=-2         sensor axis for heading: 1=x 2=y 3=z, minus = inverted
- *   GyroPitchAxis=1        sensor axis for pitch, same notation
+ *   GyroYawAxis=1          sensor axis for heading: 1=x 2=y 3=z, minus = inverted
+ *   GyroPitchAxis=2        sensor axis for pitch, same notation
  *   GyroDeadzone=12        milli-rad/s, after bias removal
  *   GyroLog=1              log rate statistics (G0 measurements)
  */
@@ -41,8 +41,8 @@ namespace {
 struct gyro_settings {
 	int enabled = 0;
 	int sensitivity = 100;
-	int yaw_axis = -2;
-	int pitch_axis = 1;
+	int yaw_axis = 1;	/* measured on the Duo Lite: turning the handheld left gives -x = heading left */
+	int pitch_axis = 2;	/* tilting the top away gives +y = pitch forward (nose down), like the right stick */
 	int deadzone_mrad = 12;
 	int log = 1;
 } g_cfg;
