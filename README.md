@@ -128,5 +128,6 @@ Controls has it on/off, its sensitivity (50-300%) and a pitch invert;
   emulator (GPL v2+).
 
 The APK carries these license texts in `assets/licenses/`. The source code of
-every release, including the patches, is this repository at the matching tag.
+every release, including the patches, is in this repository
+(https://github.com/SergeShack/Descent2-DS) at the matching tag.
 Descent 2 and its data are not part of this project.
