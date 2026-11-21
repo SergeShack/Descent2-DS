@@ -30,6 +30,9 @@
 #include "window.h"
 #include "vecmat.h"
 #include "ogl_init.h"
+#include "inferno.h"
+#include "screens.h"
+#include "playsave.h"
 
 namespace dcx {
 extern unsigned last_width, last_height;
@@ -39,6 +42,8 @@ namespace dsx {
 /* automap.cpp, patch 0011 */
 void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, fix view_dist, const vms_vector &pan);
 void d2ds_live_automap_view_axes(vms_vector &right, vms_vector &up);
+/* gamerend.cpp, patch 0014 */
+void d2ds_draw_status_bar(grs_canvas &canvas);
 }
 
 namespace {
@@ -50,6 +55,9 @@ unsigned g_top_frames, g_bottom_frames;
 float g_top_fps, g_bottom_fps;
 dcx::grs_main_canvas g_canvas;	/* like grd_curscreen->sc_canvas: bm_mode::ogl, no pixel buffer */
 int g_canvas_w, g_canvas_h;
+dcx::grs_subcanvas_ptr g_map_canvas;	/* the live map, above the status bar */
+int g_map_canvas_w, g_map_canvas_h;
+uint32_t g_last_level_frame_ms;	/* last bottom frame drawn in a level */
 
 /* ---- live automap camera, driven by touch ---- */
 constexpr fix default_dist = i2f(20 * 10);	/* automap ZOOM_DEFAULT */
@@ -164,27 +172,47 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	using namespace dcx;
 	using namespace dsx;
 	auto &font = *GAME_FONT;
-	apply_gestures(w, h);
+
+	/* Stage 4 layout, as Descent's own 640x480 screen at 2x: the live map on
+	 * top, the original status bar (gauges.cpp) along the bottom. While this
+	 * draws, the bottom canvas is presented as the screen: DXX scales gauges
+	 * by the screen size and flips viewports by the screen canvas height. */
+	auto &scr = *grd_curscreen;
+	const auto saved_sw = scr.get_screen_width(), saved_sh = scr.get_screen_height();
+	const auto saved_bw = scr.sc_canvas.cv_bitmap.bm_w, saved_bh = scr.sc_canvas.cv_bitmap.bm_h;
+	scr.set_screen_width_height(w, h);
+	scr.sc_canvas.cv_bitmap.bm_w = w;
+	scr.sc_canvas.cv_bitmap.bm_h = h;
+
+	const int map_h = int(h * 2 / 2.6);	/* where the status bar begins (update_cockpits) */
+	if (!g_map_canvas || g_map_canvas_h != map_h || g_map_canvas_w != w) {
+		g_map_canvas = gr_create_sub_canvas(canvas, 0, 0, w, map_h);
+		g_map_canvas_w = w;
+		g_map_canvas_h = map_h;
+	}
+	apply_gestures(w, map_h);
 	const vms_angvec angles{g_cam.pitch, 0, g_cam.heading};
-	d2ds_live_automap_draw(canvas, angles, g_cam.dist, g_cam.pan);
-	/* draw_automap_core ends with ogl_end_frame(), which sets the top screen's viewport */
+	d2ds_live_automap_draw(*g_map_canvas, angles, g_cam.dist, g_cam.pan);
+	/* draw_automap_core ends with ogl_end_frame(), which sets the screen-size viewport */
 	last_width = w;
 	last_height = h;
 	glViewport(0, 0, w, h);
 
-	char buf[128];
+	d2ds_draw_status_bar(canvas);
+	last_width = w;
+	last_height = h;
+	glViewport(0, 0, w, h);
+
+	scr.set_screen_width_height(saved_sw, saved_sh);
+	scr.sc_canvas.cv_bitmap.bm_w = saved_bw;
+	scr.sc_canvas.cv_bitmap.bm_h = saved_bh;
+
+	char buf[64];
 	gr_set_fontcolor(canvas, BM_XRGB(20, 31, 20), -1);	/* GAME_FONT is monochrome: needs a colour */
-	auto &Objects = LevelUniqueObjectState.Objects;
-	auto &vmobjptr = Objects.vmptr;
-	auto &plrobj = get_local_plrobj();
-	snprintf(buf, sizeof buf, "LEVEL %d   SHIELDS %d   ENERGY %d", Current_level_num,
-	         f2ir(plrobj.shields), f2ir(plrobj.ctype.player_info.energy));
-	gr_string(canvas, font, 24, 16, buf);
 	snprintf(buf, sizeof buf, "FPS %.0f / %.0f", g_top_fps, g_bottom_fps);
 	gr_string(canvas, font, w - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
-	gr_string(canvas, font, 24, h - 16 - int(LINE_SPACING(font, font)),
-	          "DRAG ROTATE  PINCH ZOOM  2 FINGERS MOVE  2X TAP RESET");
-	draw_touch_dots(canvas, w, h);
+	draw_touch_dots(canvas, w, h);	/* touches are normalised to the whole bottom screen */
+	g_last_level_frame_ms = d2ds_now_ms();
 }
 
 void draw_bottom(int w, int h)
@@ -211,9 +239,25 @@ void draw_bottom(int w, int h)
 
 }
 
+/* gauges.cpp (patch 0014): while the bottom shows the status bar, the top's
+ * full-screen HUD leaves out energy, shields, weapons, keys, score and lives. */
+bool d2ds_second_screen_hud()
+{
+	return g_last_level_frame_ms && d2ds_now_ms() - g_last_level_frame_ms < 1000;
+}
+
 void d2ds_second_screen_after_swap()
 {
 	const uint32_t now = d2ds_now_ms();
+	/* With the status bar on the bottom, the top shows the full view without a
+	 * cockpit (F3 would bring one back; it is switched to full screen again). */
+	if (dsx::Game_wind && Screen_mode == SCREEN_GAME && d2ds_second_screen_hud()
+	    && (PlayerCfg.CockpitMode[1] == cockpit_mode_t::full_cockpit || PlayerCfg.CockpitMode[1] == cockpit_mode_t::status_bar)) {
+		using namespace dcx;
+		using namespace dsx;
+		PlayerCfg.CockpitMode[0] = cockpit_mode_t::full_screen;
+		select_cockpit(cockpit_mode_t::full_screen);
+	}
 	g_top_frames++;
 	if (now - g_fps_t0 >= 1000) {
 		g_top_fps = g_top_frames * 1000.0f / float(now - g_fps_t0);

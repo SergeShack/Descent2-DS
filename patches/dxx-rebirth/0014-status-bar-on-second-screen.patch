@@ -1,0 +1,91 @@
+diff --git a/similar/main/gamerend.cpp b/similar/main/gamerend.cpp
+index 04465dd55..d593502ac 100644
+--- a/similar/main/gamerend.cpp
++++ b/similar/main/gamerend.cpp
+@@ -1032,3 +1032,32 @@ void show_boxed_message(grs_canvas &canvas, const char *msg)
+ 	
+ 	gr_string(canvas, medium1_font, center, y, msg, w, h);
+ }
++
++#if DXX_USE_SECOND_SCREEN
++namespace dsx {
++
++/* Descent2-DS: the original status bar (cockpit_mode_t::status_bar), its
++ * background and gauges, drawn into canvas. The caller presents the canvas as
++ * the screen (grd_curscreen size), so the status bar lands at the bottom of it
++ * at the canvas' scale; the top screen's own cockpit mode is left as it was. */
++void d2ds_draw_status_bar(grs_canvas &canvas)
++{
++	const auto saved_mode{PlayerCfg.CockpitMode[1]};
++	PlayerCfg.CockpitMode[1] = cockpit_mode_t::status_bar;
++	const auto cp_idx{
++		HIRESMODE
++			? static_cast<cockpit_bitmap_index>(underlying_value(cockpit_mode_t::status_bar) + 3)
++			: static_cast<cockpit_bitmap_index>(cockpit_mode_t::status_bar)
++	};
++	const auto bi{cockpit_bitmap[cp_idx]};
++	PIGGY_PAGE_IN(bi);
++	grs_bitmap &bm = GameBitmaps[bi];
++	ogl_ubitmapm_cs(canvas, 0, (HIRESMODE ? (SHEIGHT * 2) / 2.6 : (SHEIGHT * 2) / 2.72), opengl_bitmap_use_dst_canvas,
++		static_cast<int>(static_cast<double>(bm.bm_h) * (HIRESMODE ? static_cast<double>(SHEIGHT) / 480 : static_cast<double>(SHEIGHT) / 200) + 0.5),
++		bm, 255);
++	render_gauges(canvas, Game_mode);
++	PlayerCfg.CockpitMode[1] = saved_mode;
++}
++
++}
++#endif
+diff --git a/similar/main/gauges.cpp b/similar/main/gauges.cpp
+index caff7b23c..9791afc35 100644
+--- a/similar/main/gauges.cpp
++++ b/similar/main/gauges.cpp
+@@ -68,6 +68,14 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+ 
+ using std::min;
+ 
++#if DXX_USE_SECOND_SCREEN
++/* Descent2-DS: true while the bottom screen shows the status bar. */
++bool d2ds_second_screen_hud();
++#define D2DS_HUD_ON_BOTTOM	d2ds_second_screen_hud()
++#else
++#define D2DS_HUD_ON_BOTTOM	false
++#endif
++
+ namespace {
+ 
+ enum class gauge_screen_resolution : uint8_t
+@@ -3889,7 +3897,7 @@ void draw_hud(const d_robot_info_array &Robot_info, grs_canvas &canvas, const ob
+ 		}
+ 
+ 	//	Show score so long as not in rearview
+-	if (!Rear_view && PlayerCfg.CockpitMode[1] != cockpit_mode_t::rear_view && PlayerCfg.CockpitMode[1] != cockpit_mode_t::status_bar)
++	if (!Rear_view && PlayerCfg.CockpitMode[1] != cockpit_mode_t::rear_view && PlayerCfg.CockpitMode[1] != cockpit_mode_t::status_bar && !D2DS_HUD_ON_BOTTOM)
+ 	{
+ 		hud_show_score(canvas, player_info, Game_mode);
+ 		if (score_time)
+@@ -3916,6 +3924,8 @@ void draw_hud(const d_robot_info_array &Robot_info, grs_canvas &canvas, const ob
+ 			const auto &&line_spacing = LINE_SPACING(game_font, game_font);
+ 			const unsigned base_y = canvas.cv_bitmap.bm_h - (+(Game_mode & GM_MULTI) ? (line_spacing * (5 + (N_players > 3))) : line_spacing);
+ 			unsigned current_y = base_y;
++			if (!D2DS_HUD_ON_BOTTOM)
++			{
+ 			hud_show_energy(canvas, player_info, game_font, current_y);
+ 			current_y -= line_spacing;
+ 			hud_show_shield(canvas, plrobj, game_font, current_y);
+@@ -3935,6 +3945,7 @@ void draw_hud(const d_robot_info_array &Robot_info, grs_canvas &canvas, const ob
+ 					 */
+ 					hud_show_keys(hudctx, HUD_SCALE_AR(hudctx.xscale, hudctx.yscale), player_info);
+ 			}
++			}	/* !D2DS_HUD_ON_BOTTOM */
+ 			hud_show_cloak_invuln(canvas, player_info.powerup_flags, player_info.cloak_time, player_info.invulnerable_time, current_y);
+ 
+ 			if (Newdemo_state==ND_STATE_RECORDING)
+@@ -3955,7 +3966,7 @@ void draw_hud(const d_robot_info_array &Robot_info, grs_canvas &canvas, const ob
+ #endif
+ 		HUD_render_message_frame(canvas);
+ 
+-		if (PlayerCfg.CockpitMode[1] != cockpit_mode_t::status_bar)
++		if (PlayerCfg.CockpitMode[1] != cockpit_mode_t::status_bar && !D2DS_HUD_ON_BOTTOM)
+ 			hud_show_lives(hudctx, HUD_SCALE_AR(grd_curscreen->get_screen_width(), grd_curscreen->get_screen_height(), multires_gauge_graphic), player_info, +(Game_mode & GM_MULTI));
+ 		if (+(Game_mode & GM_MULTI) && Show_kill_list != show_kill_list_mode::None)
+ 			hud_show_kill_list(vcobjptr, canvas, Game_mode);
