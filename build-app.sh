@@ -8,6 +8,10 @@ set -euo pipefail
 D=$(cd "$(dirname "$0")" && pwd)
 . "$D/env.sh"
 TASK=${1:-assembleDebug}
+# release key: a keystore properties file next to the toolchain's keys, unless local.env names another
+if [ -z "${RELEASE_KEYSTORE_PROPERTIES:-}" ] && [ -f "$HOME/openmw-ds-build/keys/descent2ds-keystore.properties" ]; then
+  export RELEASE_KEYSTORE_PROPERTIES="$HOME/openmw-ds-build/keys/descent2ds-keystore.properties"
+fi
 case "$TASK" in
   *Release*)
     P=${RELEASE_KEYSTORE_PROPERTIES:-}
