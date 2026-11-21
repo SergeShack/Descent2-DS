@@ -7,7 +7,7 @@
  * sticks: kconfig_end_loop() calls d2ds_gyro_apply() once per frame, before
  * the controls are clamped (patch 0012).
  *
- * R3 (right stick click) toggles it, with a HUD message. Bias is calibrated
+ * On by default; R3 (right stick click) toggles it, with a HUD message. Bias is calibrated
  * automatically while the device is still; small motions under the dead zone
  * are ignored; rates are smoothed lightly.
  *
@@ -18,6 +18,9 @@
  *   GyroYawAxis=1          sensor axis for heading: 1=x 2=y 3=z, minus = inverted
  *   GyroPitchAxis=2        sensor axis for pitch, same notation
  *   GyroDeadzone=12        milli-rad/s, after bias removal
+ *   GyroInvertPitch=0      1 = tilting the top away raises the nose
+ * The Controls menu (patch 0013) edits GyroEnabled, GyroSensitivity and
+ * GyroInvertPitch and saves the file.
  *   GyroLog=1              log rate statistics (G0 measurements)
  */
 #include "dxxsconf.h"
@@ -39,13 +42,16 @@
 namespace {
 
 struct gyro_settings {
-	int enabled = 0;
+	int enabled = 1;	/* on at start (R3 or the Controls menu turns it off) */
 	int sensitivity = 130;	/* 100 was a little weak */
 	int yaw_axis = 1;	/* measured on the Duo Lite: turning the handheld left gives -x = heading left */
 	int pitch_axis = 2;	/* tilting the top away gives +y = pitch forward (nose down), like the right stick */
 	int deadzone_mrad = 12;
+	int invert_pitch = 0;
 	int log = 1;
 } g_cfg;
+
+bool g_loaded;
 
 bool g_init, g_available, g_on;
 SDL_Sensor *g_sensor;
@@ -58,21 +64,38 @@ double g_sum[3], g_sum2[3], g_maxabs[3];
 unsigned g_n;
 uint32_t g_stat_t0;
 
-void load_settings()
+bool settings_path(char *path, size_t n)
 {
 	const char *home = getenv("D2X_REBIRTH_HOME");
 	if (!home)
-		return;
+		return false;
+	snprintf(path, n, "%sd2ds.cfg", home);
+	return true;
+}
+
+void save_settings()
+{
 	char path[512];
-	snprintf(path, sizeof path, "%sd2ds.cfg", home);
+	if (!settings_path(path, sizeof path))
+		return;
+	if (FILE *f = fopen(path, "w")) {
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\n",
+		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log);
+		fclose(f);
+	}
+}
+
+void load_settings()
+{
+	if (g_loaded)
+		return;
+	g_loaded = true;
+	char path[512];
+	if (!settings_path(path, sizeof path))
+		return;
 	FILE *f = fopen(path, "r");
 	if (!f) {
-		/* write the defaults so they can be edited */
-		if ((f = fopen(path, "w"))) {
-			fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroLog=%d\n",
-			        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.log);
-			fclose(f);
-		}
+		save_settings();	/* write the defaults so they can be edited */
 		return;
 	}
 	char line[128];
@@ -86,6 +109,7 @@ void load_settings()
 		else if (!strcmp(key, "GyroYawAxis")) g_cfg.yaw_axis = v;
 		else if (!strcmp(key, "GyroPitchAxis")) g_cfg.pitch_axis = v;
 		else if (!strcmp(key, "GyroDeadzone")) g_cfg.deadzone_mrad = v;
+		else if (!strcmp(key, "GyroInvertPitch")) g_cfg.invert_pitch = v;
 		else if (!strcmp(key, "GyroLog")) g_cfg.log = v;
 	}
 	fclose(f);
@@ -212,7 +236,36 @@ void d2ds_gyro_apply(fix &pitch_time, fix &heading_time, const fix frametime)
 	/* 100% sensitivity: pi rad/s of device rotation = the ship's full turn rate */
 	const float scale = g_cfg.sensitivity / 100.0f / float(M_PI);
 	const float yaw = pick(g_smooth, g_cfg.yaw_axis) * scale;
-	const float pitch = pick(g_smooth, g_cfg.pitch_axis) * scale;
+	const float pitch = pick(g_smooth, g_cfg.pitch_axis) * scale * (g_cfg.invert_pitch ? -1.0f : 1.0f);
 	heading_time += fix(yaw * float(frametime));
 	pitch_time += fix(pitch * float(frametime));
+}
+
+/* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */
+bool d2ds_gyro_menu_enabled()
+{
+	load_settings();
+	return g_init ? g_on : g_cfg.enabled;
+}
+
+int d2ds_gyro_menu_sensitivity()
+{
+	load_settings();
+	return g_cfg.sensitivity;
+}
+
+bool d2ds_gyro_menu_invert_pitch()
+{
+	load_settings();
+	return g_cfg.invert_pitch;
+}
+
+void d2ds_gyro_menu_set(const bool enabled, const int sensitivity, const bool invert_pitch)
+{
+	load_settings();
+	g_cfg.enabled = g_on = enabled;
+	g_cfg.sensitivity = sensitivity;
+	g_cfg.invert_pitch = invert_pitch;
+	save_settings();
+	LOG("gyro: menu set enabled=%d sensitivity=%d invert_pitch=%d", enabled, sensitivity, invert_pitch);
 }

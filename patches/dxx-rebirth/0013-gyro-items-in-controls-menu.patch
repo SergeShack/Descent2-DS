@@ -1,0 +1,65 @@
+diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
+index 35cca9afb..65ae80500 100644
+--- a/similar/main/menu.cpp
++++ b/similar/main/menu.cpp
+@@ -98,6 +98,14 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+ 
+ // Menu IDs...
+ 
++#if DXX_USE_GYRO
++/* Descent2-DS gyro aiming (app/src/main/cpp/gyro.cpp) */
++bool d2ds_gyro_menu_enabled();
++int d2ds_gyro_menu_sensitivity();
++bool d2ds_gyro_menu_invert_pitch();
++void d2ds_gyro_menu_set(bool enabled, int sensitivity, bool invert_pitch);
++#endif
++
+ namespace dcx {
+ 
+ namespace {
+@@ -1646,6 +1654,18 @@ static void input_config_joystick()
+ #undef DXX_INPUT_THROTTLE_SENSITIVITY
+ #undef DXX_INPUT_SENSITIVITY
+ 
++#if DXX_USE_GYRO
++/* slider 0..25 = 50..300 % */
++#define DXX_INPUT_CONFIG_GYRO_ITEMS(VERB)	\
++	DXX_MENUITEM(VERB, TEXT, "", opt_label_blank_gyro)	\
++	DXX_MENUITEM(VERB, CHECK, "Gyro aiming (R3 toggles)", opt_ic_gyro, d2ds_gyro_menu_enabled())	\
++	DXX_MENUITEM(VERB, SLIDER, "Gyro sensitivity 50-300%", opt_ic_gyro_sens, std::clamp((d2ds_gyro_menu_sensitivity() - 50) / 10, 0, 25), 0, 25)	\
++	DXX_MENUITEM(VERB, CHECK, "Gyro: invert pitch", opt_ic_gyro_invert, d2ds_gyro_menu_invert_pitch())	\
++
++#else
++#define DXX_INPUT_CONFIG_GYRO_ITEMS(VERB)
++#endif
++
+ class input_config_menu_items
+ {
+ #if DXX_MAX_JOYSTICKS
+@@ -1679,6 +1699,7 @@ class input_config_menu_items
+ 	DXX_MENUITEM(VERB, TEXT, "", opt_label_blank_sensitivity_deadzone)	\
+ 	DXX_MENUITEM(VERB, CHECK, "Keep Keyboard/Mouse focus", opt_ic_grabinput, CGameCfg.Grabinput)	\
+ 	DXX_MENUITEM(VERB, CHECK, "Mouse FlightSim Indicator", opt_ic_mousefsgauge, PlayerCfg.MouseFSIndicator)	\
++	DXX_INPUT_CONFIG_GYRO_ITEMS(VERB)	\
+ 	DXX_MENUITEM(VERB, TEXT, "", opt_label_blank_focus)	\
+ 	DXX_MENUITEM(VERB, TEXT, "When dead, respawn by pressing:", opt_label_respawn_mode)	\
+ 	DXX_MENUITEM(VERB, RADIO, "Any key", opt_respawn_any_key, PlayerCfg.RespawnMode == RespawnPress::Any, optgrp_respawn_mode)	\
+@@ -1708,6 +1729,7 @@ public:
+ 	{
+ 		DXX_INPUT_CONFIG_MENU(ENUM)
+ 	};
++	DXX_INPUT_CONFIG_MENU(DECL);	/* slider text buffers (gyro sensitivity) */
+ 	std::array<newmenu_item, DXX_INPUT_CONFIG_MENU(COUNT)> m;
+ 	input_config_menu_items()
+ 	{
+@@ -1768,6 +1790,10 @@ window_event_result input_config_menu::event_handler(const d_event &event)
+ 				CGameCfg.Grabinput = items[citem].value;
+ 			if (citem == opt_ic_mousefsgauge)
+ 				PlayerCfg.MouseFSIndicator = items[citem].value;
++#if DXX_USE_GYRO
++			else if (citem == opt_ic_gyro || citem == opt_ic_gyro_sens || citem == opt_ic_gyro_invert)
++				d2ds_gyro_menu_set(items[opt_ic_gyro].value, 50 + items[opt_ic_gyro_sens].value * 10, items[opt_ic_gyro_invert].value);
++#endif
+ 			else if (citem == opt_respawn_any_key)
+ 				PlayerCfg.RespawnMode = RespawnPress::Any;
+ 			else if (citem == opt_respawn_fire_key)
