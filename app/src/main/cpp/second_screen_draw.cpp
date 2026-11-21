@@ -22,6 +22,7 @@
 #include <cmath>
 #include <cstdio>
 #include <cstring>
+#include <cctype>
 #include <iterator>
 
 #define LOG_BUTTON(L) __android_log_print(ANDROID_LOG_ERROR, "D2DS", "button %s", (L))
@@ -65,6 +66,8 @@ void d2ds_draw_status_bar(grs_canvas &canvas);
 bool d2ds_cfg_show_fps();
 /* gyro.cpp: d2ds.cfg ScreenLayout: 0 = full view on top, status bar below; 1 = cockpit on top */
 int d2ds_layout();
+/* escort.cpp (patch 0016): the open Guide-Bot menu's text, or nullptr */
+const char *d2ds_escort_menu_text();
 
 namespace {
 
@@ -141,6 +144,61 @@ touch_button g_buttons[] = {
 };
 static_assert(std::size(g_buttons) == btn_count);
 
+/* ---- the Guide-Bot menu (patch 0016): its commands as buttons in the map
+ * window, the gamepad's D-pad moving a selection (shown on both screens),
+ * A choosing it, B closing the menu ---- */
+struct escort_item
+{
+	char label[48];
+	SDL_Keycode key;
+	int x0, y0, x1, y1;
+};
+escort_item g_escort[12];
+unsigned g_escort_n;
+int g_escort_sel;
+uint32_t g_escort_flash_ms;
+int g_escort_flash = -1;
+
+/* "0.  Next Goal: exit\x02" "3 ..." lines -> labels and keys 0-9, T */
+void parse_escort(const char *text)
+{
+	g_escort_n = 0;
+	bool line_start = true;
+	for (const char *p = text; *p && g_escort_n < std::size(g_escort); p++) {
+		if (line_start && *p != '\n' && p[1] == '.') {
+			auto &e = g_escort[g_escort_n];
+			const unsigned i = g_escort_n++;
+			e.key = i < 10 ? SDL_Keycode(SDLK_0 + i) : SDLK_t;
+			const char *q = p + 2;
+			while (*q == ' ')
+				q++;
+			size_t n = 0;
+			for (; *q && *q != '\n' && uint8_t(*q) >= 0x20 && n + 1 < sizeof e.label; q++)
+				e.label[n++] = char(std::toupper(uint8_t(*q)));
+			e.label[n] = 0;
+		}
+		line_start = *p == '\n';
+	}
+}
+
+/* two columns in the map window */
+void layout_escort(const int x0, const int y0, const int x1, const int y1)
+{
+	constexpr int gap = 10;
+	const unsigned rows = (g_escort_n + 1) / 2;
+	if (!rows)
+		return;
+	const int cw = (x1 - x0 - 3 * gap) / 2, rh = (y1 - y0 - int(rows + 1) * gap) / int(rows);
+	for (unsigned i = 0; i < g_escort_n; i++) {
+		auto &e = g_escort[i];
+		const unsigned col = i / rows, row = i % rows;	/* 0-5 left, 6-9 and T right */
+		e.x0 = x0 + gap + int(col) * (cw + gap);
+		e.y0 = y0 + gap + int(row) * (rh + gap);
+		e.x1 = e.x0 + cw - 1;
+		e.y1 = e.y0 + rh - 1;
+	}
+}
+
 void layout_buttons(const int panel_y1)
 {
 	g_panel_y1 = panel_y1;
@@ -209,6 +267,27 @@ const touch_button *hit(const touch_button *const first, const touch_button *con
 bool ui_touch(const d2ds_touch_event &e, const int w, const int h)
 {
 	const int px = int(e.x0 * w), py = int(e.y0 * h);
+	if (d2ds_escort_menu_text()) {
+		/* the Guide-Bot menu is open: its buttons replace the map */
+		if (e.action == 0)
+			for (unsigned i = 0; i < g_escort_n; i++) {
+				const auto &it = g_escort[i];
+				if (px >= it.x0 && px <= it.x1 && py >= it.y0 && py <= it.y1) {
+					g_escort_sel = int(i);
+					g_escort_flash = int(i);
+					g_escort_flash_ms = d2ds_now_ms();
+					send_key(it.key, true);
+					send_key(it.key, false);
+					__android_log_print(ANDROID_LOG_ERROR, "D2DS", "guide-bot command %u (%s)", i, it.label);
+					g_seq_on_ui = true;
+					return true;
+				}
+			}
+		if (e.action == 0 && px < panel_x0) {
+			g_seq_on_ui = true;	/* no map gestures while the menu is up */
+			return true;
+		}
+	}
 	switch (e.action) {
 	case 0:	/* ACTION_DOWN: the first finger decides who owns the sequence */
 		if (auto b = hit(std::begin(g_buttons), std::end(g_buttons), px, py)) {
@@ -438,6 +517,47 @@ void draw_buttons(dcx::grs_canvas &canvas, const int w)
 	}
 }
 
+void draw_escort(dcx::grs_canvas &canvas)
+{
+	using namespace dcx;
+	using namespace dsx;
+	auto &font = *GAME_FONT;
+	const auto metal_light = BM_XRGB(20, 20, 19), metal_dark = BM_XRGB(4, 4, 4);
+	const uint32_t now = d2ds_now_ms();
+	for (unsigned i = 0; i < g_escort_n; i++) {
+		const auto &e = g_escort[i];
+		const bool sel = int(i) == g_escort_sel;
+		const bool lit = int(i) == g_escort_flash && now - g_escort_flash_ms < 200;
+		gr_rect(canvas, e.x0, e.y0, e.x1, e.y1, BM_XRGB(11, 11, 10));
+		bevel(canvas, e.x0, e.y0, e.x1, e.y1, 4, lit ? metal_dark : metal_light, lit ? metal_light : metal_dark);
+		bevel(canvas, e.x0 + 8, e.y0 + 8, e.x1 - 8, e.y1 - 8, 2, metal_dark, metal_light);
+		gr_rect(canvas, e.x0 + 10, e.y0 + 10, e.x1 - 10, e.y1 - 10, lit || sel ? BM_XRGB(0, 9, 0) : BM_XRGB(0, 0, 0));
+		/* the key in its own column, the label word-wrapped onto two lines if it is long */
+		gr_set_fontcolor(canvas, sel || lit ? BM_XRGB(31, 31, 0) : BM_XRGB(0, 24, 0), -1);
+		const char key[2] = {i < 10 ? char('0' + i) : 'T', 0};
+		const int line_h = LINE_SPACING(font, font), lx = e.x0 + 64, avail = e.x1 - 16 - lx;
+		char lines[2][48] = {};
+		unsigned n_lines = 1;
+		for (const char *p = e.label; *p;) {
+			const char *const sp = std::strchr(p, ' ');
+			const size_t wl = sp ? size_t(sp - p) : std::strlen(p);
+			char *const line = lines[n_lines - 1];
+			char trial[96];
+			snprintf(trial, sizeof trial, "%s%s%.*s", line, *line ? " " : "", int(wl), p);
+			if (*line && int(gr_get_string_size(font, trial).width) > avail && n_lines < 2) {
+				n_lines++;
+				snprintf(lines[1], sizeof lines[1], "%.*s", int(wl), p);
+			} else
+				snprintf(line, sizeof lines[0], "%s", trial);
+			p = sp ? sp + 1 : p + wl;
+		}
+		const int ty = (e.y0 + e.y1 - int(n_lines) * line_h) / 2;
+		gr_string(canvas, font, e.x0 + 24, ty, key);
+		for (unsigned l = 0; l < n_lines; l++)
+			gr_string(canvas, font, lx, ty + int(l) * line_h, lines[l]);
+	}
+}
+
 void apply_gestures(int w, int h, int full_h)
 {
 	d2ds_touch_event ev[64];
@@ -555,8 +675,14 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 		g_map_canvas_h = map_h;
 	}
 	apply_gestures(w, map_h, h);
+	const char *const escort_text = d2ds_escort_menu_text();
+	if (escort_text) {
+		parse_escort(escort_text);
+		layout_escort(map_frame, map_frame, map_x1(), g_panel_y1 - map_frame);
+	} else {
 	const vms_angvec angles{g_cam.pitch, 0, g_cam.heading};
 	d2ds_live_automap_draw(*g_map_canvas, angles, g_cam.dist, g_cam.pan);
+	}
 	/* draw_automap_core ends with ogl_end_frame(), which sets the screen-size viewport */
 	last_width = w;
 	last_height = h;
@@ -569,6 +695,8 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 		glViewport(0, 0, w, h);
 	}
 	draw_buttons(canvas, w);
+	if (escort_text)
+		draw_escort(canvas);
 
 	scr.set_screen_width_height(saved_sw, saved_sh);
 	scr.sc_canvas.cv_bitmap.bm_w = saved_bw;
@@ -615,9 +743,72 @@ bool d2ds_second_screen_hud()
 	return d2ds_layout() == 0 && g_last_level_frame_ms && d2ds_now_ms() - g_last_level_frame_ms < 1000;
 }
 
+namespace {
+
+SDL_GameController *g_pad;
+bool g_pad_was[4];
+
+void escort_gamepad()
+{
+	const char *const text = d2ds_escort_menu_text();
+	if (!text) {
+		/* nothing held over into the next menu */
+		std::fill(std::begin(g_pad_was), std::end(g_pad_was), true);
+		return;
+	}
+	if (!g_pad || !SDL_GameControllerGetAttached(g_pad)) {
+		g_pad = nullptr;
+		for (int i = 0, n = SDL_NumJoysticks(); i < n; i++)
+			if (SDL_IsGameController(i) && (g_pad = SDL_GameControllerOpen(i)))
+				break;
+		if (!g_pad)
+			return;
+	}
+	parse_escort(text);
+	static const SDL_GameControllerButton buttons[4] = {
+		SDL_CONTROLLER_BUTTON_DPAD_UP, SDL_CONTROLLER_BUTTON_DPAD_DOWN, SDL_CONTROLLER_BUTTON_A, SDL_CONTROLLER_BUTTON_B,
+	};
+	bool edge[4];
+	for (int i = 0; i < 4; i++) {
+		const bool down = SDL_GameControllerGetButton(g_pad, buttons[i]);
+		edge[i] = down && !g_pad_was[i];
+		g_pad_was[i] = down;
+	}
+	const int n = int(g_escort_n);
+	if (!n)
+		return;
+	if (edge[0])
+		g_escort_sel = (g_escort_sel + n - 1) % n;
+	if (edge[1])
+		g_escort_sel = (g_escort_sel + 1) % n;
+	if (edge[2]) {
+		const auto &e = g_escort[std::clamp(g_escort_sel, 0, n - 1)];
+		__android_log_print(ANDROID_LOG_ERROR, "D2DS", "guide-bot command %d (%s) from the gamepad", g_escort_sel, e.label);
+		send_key(e.key, true);
+		send_key(e.key, false);
+	} else if (edge[3]) {
+		send_key(SDLK_ESCAPE, true);
+		send_key(SDLK_ESCAPE, false);
+	}
+}
+
+}
+
+/* escort.cpp (patch 0016): the selection, drawn in yellow in the top menu */
+int d2ds_escort_selected()
+{
+	return g_escort_sel;
+}
+
+void d2ds_escort_select(const int i)
+{
+	g_escort_sel = i;
+}
+
 void d2ds_second_screen_after_swap()
 {
 	const uint32_t now = d2ds_now_ms();
+	escort_gamepad();
 	/* With the status bar on the bottom, the top shows the full view without a
 	 * cockpit (F3 would bring one back; it is switched to full screen again). */
 	/* Cockpit on top: switched to the full cockpit once when that layout is
