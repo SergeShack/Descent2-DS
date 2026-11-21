@@ -24,10 +24,23 @@ index f8f76c1e3..8afff409b 100644
  		{
  			const auto &joy_settings = PlayerCfg.KeySettings.Joystick;
 diff --git a/similar/main/kconfig.cpp b/similar/main/kconfig.cpp
-index a7ab45b86..5efb56803 100644
+index a7ab45b86..81967ce14 100644
 --- a/similar/main/kconfig.cpp
 +++ b/similar/main/kconfig.cpp
-@@ -616,17 +616,17 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
+@@ -607,34 +607,34 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
+ 		// OR / remaining (unbound)
+ 		0xff, 0xff, 0xff, 0xff
+ #elif DXX_BUILD_DESCENT == 2
+-		// Fire primary
+-		GC_AXIS_BUTTON(SDL_CONTROLLER_AXIS_TRIGGERRIGHT),
+-		// Fire secondary
+-		GC_AXIS_BUTTON(SDL_CONTROLLER_AXIS_TRIGGERLEFT),
++		// Fire primary (R1: on the Duo Lite the shoulders sit under the fingers)
++		SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
++		// Fire secondary (L1)
++		SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+ 		// Accelerate (unbound, using throttle axis)
+ 		0xff,
  		// Reverse (unbound, using throttle axis)
  		0xff,
  		// Fire flare
@@ -49,17 +62,30 @@ index a7ab45b86..5efb56803 100644
 +		SDL_CONTROLLER_BUTTON_X,
  		// Bank on (unbound)
  		0xff,
- 		// Bank left
+-		// Bank left
+-		SDL_CONTROLLER_BUTTON_LEFTSHOULDER,
+-		// Bank right
+-		SDL_CONTROLLER_BUTTON_RIGHTSHOULDER,
+-		// Pitch U/D (inverted)
+-		SDL_CONTROLLER_AXIS_RIGHTY, 1,
++		// Bank left (L2)
++		GC_AXIS_BUTTON(SDL_CONTROLLER_AXIS_TRIGGERLEFT),
++		// Bank right (R2)
++		GC_AXIS_BUTTON(SDL_CONTROLLER_AXIS_TRIGGERRIGHT),
++		// Pitch U/D (flight-sim style: stick up = nose down)
++		SDL_CONTROLLER_AXIS_RIGHTY, 0,
+ 		// Turn L/R
+ 		SDL_CONTROLLER_AXIS_RIGHTX, 0,
+ 		// Slide L/R
 @@ -643,12 +643,12 @@ constexpr enumerated_array<uint8_t, MAX_CONTROLS, dxx_kconfig_ui_kc_joystick> De
  		0xff, 0,
  		// Bank L/R (unbound)
  		0xff, 0,
 -		// Throttle
--		SDL_CONTROLLER_AXIS_LEFTY, 0,
++		// Throttle (not inverted: adjust_axis_field already maps stick-up to forward)
+ 		SDL_CONTROLLER_AXIS_LEFTY, 0,
 -		// Rear view
 -		SDL_CONTROLLER_BUTTON_X,
-+		// Throttle (inverted: SDL reports stick-up as negative, so up = forward)
-+		SDL_CONTROLLER_AXIS_LEFTY, 1,
 +		// Rear view (unbound)
 +		0xff,
  		// Drop bomb
