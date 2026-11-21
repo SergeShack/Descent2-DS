@@ -71,15 +71,20 @@ android {
      * D2DS_KEYSTORE / D2DS_KEY_ALIAS / D2DS_KEYSTORE_PASSWORD / D2DS_KEY_PASSWORD
      * names work too. build-app.sh refuses a release build without them. */
     fun env(vararg names: String) = names.firstNotNullOfOrNull { System.getenv(it)?.takeIf(String::isNotEmpty) }
-    val keystore = env("RELEASE_KEYSTORE", "D2DS_KEYSTORE")
+    /* or RELEASE_KEYSTORE_PROPERTIES: a properties file with storeFile,
+     * storePassword, keyAlias, keyPassword (kept next to the keystore) */
+    val keyProps = java.util.Properties()
+    env("RELEASE_KEYSTORE_PROPERTIES")?.let { p -> file(p).inputStream().use { keyProps.load(it) } }
+    fun prop(name: String) = keyProps.getProperty(name)?.takeIf(String::isNotEmpty)
+    val keystore = prop("storeFile") ?: env("RELEASE_KEYSTORE", "D2DS_KEYSTORE")
     if (keystore != null) {
-        val storePass = env("RELEASE_KEYSTORE_PASSWORD", "D2DS_KEYSTORE_PASSWORD")
+        val storePass = prop("storePassword") ?: env("RELEASE_KEYSTORE_PASSWORD", "D2DS_KEYSTORE_PASSWORD")
         signingConfigs {
             create("release") {
                 storeFile = file(keystore)
                 storePassword = storePass
-                keyAlias = env("RELEASE_KEY_ALIAS", "D2DS_KEY_ALIAS")
-                keyPassword = env("RELEASE_KEY_PASSWORD", "D2DS_KEY_PASSWORD") ?: storePass
+                keyAlias = prop("keyAlias") ?: env("RELEASE_KEY_ALIAS", "D2DS_KEY_ALIAS")
+                keyPassword = prop("keyPassword") ?: env("RELEASE_KEY_PASSWORD", "D2DS_KEY_PASSWORD") ?: storePass
             }
         }
         buildTypes {

@@ -10,9 +10,13 @@ D=$(cd "$(dirname "$0")" && pwd)
 TASK=${1:-assembleDebug}
 case "$TASK" in
   *Release*)
+    P=${RELEASE_KEYSTORE_PROPERTIES:-}
     K=${RELEASE_KEYSTORE:-${D2DS_KEYSTORE:-}}
-    if [ -z "$K" ] || [ ! -f "$K" ] || [ -z "${RELEASE_KEYSTORE_PASSWORD:-${D2DS_KEYSTORE_PASSWORD:-}}" ] || [ -z "${RELEASE_KEY_ALIAS:-${D2DS_KEY_ALIAS:-}}" ]; then
-      echo "build-app.sh: a release build needs the signing key: set RELEASE_KEYSTORE (an existing file)," >&2
+    if [ -n "$P" ]; then
+      [ -f "$P" ] || { echo "build-app.sh: RELEASE_KEYSTORE_PROPERTIES: no such file: $P" >&2; exit 2; }
+    elif [ -z "$K" ] || [ ! -f "$K" ] || [ -z "${RELEASE_KEYSTORE_PASSWORD:-${D2DS_KEYSTORE_PASSWORD:-}}" ] || [ -z "${RELEASE_KEY_ALIAS:-${D2DS_KEY_ALIAS:-}}" ]; then
+      echo "build-app.sh: a release build needs the signing key: set RELEASE_KEYSTORE_PROPERTIES" >&2
+      echo "  (storeFile, storePassword, keyAlias, keyPassword), or RELEASE_KEYSTORE (an existing file)," >&2
       echo "  RELEASE_KEY_ALIAS and RELEASE_KEYSTORE_PASSWORD in local.env (see local.env.example)." >&2
       exit 2
     fi ;;
