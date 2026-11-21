@@ -22,6 +22,7 @@
  * The Controls menu (patch 0013) edits GyroEnabled, GyroSensitivity and
  * GyroInvertPitch and saves the file.
  *   GyroLog=1              log rate statistics (G0 measurements)
+ *   ShowFPS=0              1 = FPS counters on both screens (debugging)
  */
 #include "dxxsconf.h"
 
@@ -49,6 +50,7 @@ struct gyro_settings {
 	int deadzone_mrad = 12;
 	int invert_pitch = 0;
 	int log = 1;
+	int show_fps = 0;	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
 bool g_loaded;
@@ -79,8 +81,8 @@ void save_settings()
 	if (!settings_path(path, sizeof path))
 		return;
 	if (FILE *f = fopen(path, "w")) {
-		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\n",
-		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log);
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\n",
+		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps);
 		fclose(f);
 	}
 }
@@ -111,6 +113,7 @@ void load_settings()
 		else if (!strcmp(key, "GyroDeadzone")) g_cfg.deadzone_mrad = v;
 		else if (!strcmp(key, "GyroInvertPitch")) g_cfg.invert_pitch = v;
 		else if (!strcmp(key, "GyroLog")) g_cfg.log = v;
+		else if (!strcmp(key, "ShowFPS")) g_cfg.show_fps = v;
 	}
 	fclose(f);
 }
@@ -239,6 +242,13 @@ void d2ds_gyro_apply(fix &pitch_time, fix &heading_time, const fix frametime)
 	const float pitch = pick(g_smooth, g_cfg.pitch_axis) * scale * (g_cfg.invert_pitch ? -1.0f : 1.0f);
 	heading_time += fix(yaw * float(frametime));
 	pitch_time += fix(pitch * float(frametime));
+}
+
+/* d2ds.cfg ShowFPS: FPS counters on both screens */
+bool d2ds_cfg_show_fps()
+{
+	load_settings();
+	return g_cfg.show_fps;
 }
 
 /* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */

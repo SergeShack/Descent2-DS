@@ -39,6 +39,7 @@
 #include "inferno.h"
 #include "screens.h"
 #include "playsave.h"
+#include "config.h"
 #include "weapon.h"
 #include "piggy.h"
 
@@ -53,6 +54,9 @@ void d2ds_live_automap_view_axes(vms_vector &right, vms_vector &up);
 /* gamerend.cpp, patch 0014 */
 void d2ds_draw_status_bar(grs_canvas &canvas);
 }
+
+/* gyro.cpp: d2ds.cfg ShowFPS */
+bool d2ds_cfg_show_fps();
 
 namespace {
 
@@ -103,7 +107,9 @@ struct touch_button
 /* A panel of its own right of the map (the map is narrowed to panel_x0), from
  * the top of the screen down to the status bar at y 738. Map and menu are not
  * here: Select and Start do those. */
-constexpr int panel_x0 = 1080, panel_y1 = 738;
+/* The status bar's bitmap rises above y 738 (its top edge is at 705 on the
+ * Duo's screenshots): the panel ends at 696, 8 px clear of it. */
+constexpr int panel_x0 = 1080, panel_y1 = 696;
 constexpr int btn_margin = 12, btn_count = 5;
 constexpr int btn_h = (panel_y1 - btn_margin * (btn_count + 1)) / btn_count;	/* 133 */
 constexpr int btn_x0 = panel_x0 + btn_margin, btn_x1 = 1280 - btn_margin;
@@ -419,10 +425,12 @@ void draw_level(dcx::grs_canvas &canvas, int w, int h)
 	scr.sc_canvas.cv_bitmap.bm_w = saved_bw;
 	scr.sc_canvas.cv_bitmap.bm_h = saved_bh;
 
-	char buf[64];
-	gr_set_fontcolor(canvas, BM_XRGB(20, 31, 20), -1);	/* GAME_FONT is monochrome: needs a colour */
-	snprintf(buf, sizeof buf, "FPS %.0f / %.0f", g_top_fps, g_bottom_fps);
-	gr_string(canvas, font, panel_x0 - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
+	if (d2ds_cfg_show_fps()) {
+		char buf[64];
+		gr_set_fontcolor(canvas, BM_XRGB(20, 31, 20), -1);	/* GAME_FONT is monochrome: needs a colour */
+		snprintf(buf, sizeof buf, "FPS %.0f / %.0f", g_top_fps, g_bottom_fps);
+		gr_string(canvas, font, panel_x0 - 24 - int(gr_get_string_size(font, buf).width), 16, buf);
+	}
 	draw_buttons(canvas, w);
 	draw_touch_dots(canvas, w, h);	/* touches are normalised to the whole bottom screen */
 	g_last_level_frame_ms = d2ds_now_ms();
@@ -470,6 +478,11 @@ void d2ds_second_screen_after_swap()
 		using namespace dsx;
 		PlayerCfg.CockpitMode[0] = cockpit_mode_t::full_screen;
 		select_cockpit(cockpit_mode_t::full_screen);
+	}
+	static bool fps_cfg_applied;
+	if (!fps_cfg_applied) {
+		fps_cfg_applied = true;
+		dcx::CGameCfg.FPSIndicator = d2ds_cfg_show_fps();
 	}
 	g_top_frames++;
 	if (now - g_fps_t0 >= 1000) {
