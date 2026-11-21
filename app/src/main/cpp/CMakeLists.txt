@@ -36,6 +36,14 @@ set(SDL2MIXER_MIDI ON CACHE BOOL "" FORCE)
 set(SDL2MIXER_MIDI_TIMIDITY ON CACHE BOOL "" FORCE)
 add_subdirectory(${TP}/SDL_mixer SDL2_mixer-build)
 
+# SDL2_image, PCX only: DXX-Rebirth reads every PCX (menus, titles, briefings)
+# through SDL_image; with sdlimage=0 it silently substitutes a blank 640x480 frame.
+foreach(fmt VENDORED SAMPLES TESTS DEPS_SHARED BACKEND_STB AVIF BMP GIF JPG JXL LBM PNG PNM QOI SVG TGA TIF WEBP XCF XPM XV INSTALL)
+  set(SDL2IMAGE_${fmt} OFF CACHE BOOL "" FORCE)
+endforeach()
+set(SDL2IMAGE_PCX ON CACHE BOOL "" FORCE)
+add_subdirectory(${TP}/SDL_image SDL2_image-build)
+
 set(BUILD_SHARED_LIBS OFF)
 # PhysFS straight from its sources: its CMakeLists adds an "uninstall" target
 # that clashes with SDL's.
@@ -68,7 +76,7 @@ add_library(dxx_common OBJECT ${COMMON_SRC})
 target_compile_options(dxx_common PRIVATE ${DXX_FLAGS})
 target_compile_definitions(dxx_common PRIVATE ${DXX_DEFS})
 target_include_directories(dxx_common PRIVATE ${GEN} ${DXX}/common/include ${DXX}/common/main ${DXX})
-target_link_libraries(dxx_common PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer physfs-static)
+target_link_libraries(dxx_common PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static)
 
 add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp vers_id_android.cpp)
 target_compile_options(main PRIVATE ${DXX_FLAGS})
@@ -83,5 +91,5 @@ set_source_files_properties(${DXX}/similar/misc/physfsx.cpp PROPERTIES
 # The engine's main() becomes d2x_engine_main(); android_main.cpp is SDL_main.
 set_source_files_properties(${DXX}/similar/main/inferno.cpp PROPERTIES
   COMPILE_DEFINITIONS "DXX_SHAREPATH=\"/nonexistent/d2x-rebirth/\";DXX_git_commit=android;DXX_git_describe=d2ds;SDL_MAIN_HANDLED;main=d2x_engine_main")
-target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer physfs-static GLESv1_CM EGL android log)
+target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static GLESv1_CM EGL android log)
 target_link_options(main PRIVATE "-Wl,-z,max-page-size=16384")

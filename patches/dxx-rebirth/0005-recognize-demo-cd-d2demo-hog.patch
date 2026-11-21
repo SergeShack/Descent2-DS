@@ -1,0 +1,25 @@
+diff --git a/common/main/mission.h b/common/main/mission.h
+index 150903130..333a3ea88 100644
+--- a/common/main/mission.h
++++ b/common/main/mission.h
+@@ -69,6 +69,7 @@ enum class descent_hog_size : int
+ 	mac_shareware = 3370339,
+ 	/* if DXX_BUILD_DESCENT == 2 */
+ 	d2_shareware = 2292566, // v1.0 (d2demo.hog)
++	d2_shareware_cd = 2292749, // d2demo.hog on the Dec 1995 Interplay demo CD; treated as d2_shareware
+ 	d2_mac_shareware = 4292746,
+ 	d2_oem_v11 = 6132957, // v1.1
+ 	d2_full = 7595079, // v1.1 - 1.2
+diff --git a/similar/main/mission.cpp b/similar/main/mission.cpp
+index 56c96ca88..da9da6e69 100644
+--- a/similar/main/mission.cpp
++++ b/similar/main/mission.cpp
+@@ -671,6 +671,8 @@ static void add_builtin_mission_to_list(mission_list_type &mission_list, d_fname
+     descent_hog_size size{PHYSFSX_fsize(descent2_hog_basename)};
+ 	if (size == descent_hog_size{-1})
+ 		size = descent_hog_size{PHYSFSX_fsize(d2demo_hog_basename)};
++	if (size == descent_hog_size::d2_shareware_cd)
++		size = descent_hog_size::d2_shareware;	/* same game data, 183 bytes larger hog */
+ 
+ 	const mle *mission;
+ 	switch (size) {

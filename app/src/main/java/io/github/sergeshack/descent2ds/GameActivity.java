@@ -13,7 +13,7 @@ public class GameActivity extends SDLActivity {
     private boolean stopped;
 
     @Override protected String[] getLibraries() {
-        return new String[] { "SDL2", "SDL2_mixer", "main" };
+        return new String[] { "SDL2", "SDL2_mixer", "SDL2_image", "main" };
     }
 
     @Override protected void onCreate(Bundle savedInstanceState) {

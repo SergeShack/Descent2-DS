@@ -1,0 +1,26 @@
+diff --git a/similar/main/console.cpp b/similar/main/console.cpp
+index 993df58c7..328f7262c 100644
+--- a/similar/main/console.cpp
++++ b/similar/main/console.cpp
+@@ -74,6 +74,9 @@ struct console_window : window
+ 	virtual window_event_result event_handler(const d_event &) override;
+ };
+ 
++#ifdef __ANDROID__
++#include <android/log.h>
++#endif
+ static RAIIPHYSFS_File gamelog_fp;
+ static std::array<console_buffer, CON_LINES_MAX> con_buffer;
+ static con_state con_state;
+@@ -152,7 +155,10 @@ static void con_print_file(const char *const buffer)
+ {
+ 	char buf[1024];
+ #if !DXX_CONSOLE_SHOW_TIME_STDOUT
+-#ifndef _WIN32
++#if defined(__ANDROID__)
++	/* stdout goes nowhere on Android; the Duo Lite user build keeps only E-level lines */
++	__android_log_write(ANDROID_LOG_ERROR, "DXX", buffer);
++#elif !defined(_WIN32)
+ 	/* Print output to stdout */
+ 	puts(buffer);
+ #endif

@@ -1,0 +1,41 @@
+diff --git a/common/arch/sdl/mouse.cpp b/common/arch/sdl/mouse.cpp
+index 0cdf09462..2206448bc 100644
+--- a/common/arch/sdl/mouse.cpp
++++ b/common/arch/sdl/mouse.cpp
+@@ -140,6 +140,15 @@ window_event_result mouse_button_handler(const SDL_MouseButtonEvent *const mbe)
+ 	const auto button = button_remap[button_idx];
+ 	const auto mbe_state = mbe->state;
+ 	Mouse.cursor_time = now;
++#if SDL_MAJOR_VERSION == 2
++	/* Outside relative mode (menus), take the absolute position: touch-generated
++	 * clicks (SDL_TOUCH_MOUSEID) carry it, but their motion deltas may not. */
++	if (!SDL_GetRelativeMouseMode())
++	{
++		Mouse.x = mbe->x;
++		Mouse.y = mbe->y;
++	}
++#endif
+ 
+ 	const auto pressed = mbe_state != SDL_RELEASED;
+ 	if (pressed) {
+@@ -158,8 +167,18 @@ window_event_result mouse_button_handler(const SDL_MouseButtonEvent *const mbe)
+ window_event_result mouse_motion_handler(const SDL_MouseMotionEvent *const mme)
+ {
+ 	Mouse.cursor_time = timer_query();
+-	Mouse.x += mme->xrel;
+-	Mouse.y += mme->yrel;
++#if SDL_MAJOR_VERSION == 2
++	if (!SDL_GetRelativeMouseMode())
++	{
++		Mouse.x = mme->x;
++		Mouse.y = mme->y;
++	}
++	else
++#endif
++	{
++		Mouse.x += mme->xrel;
++		Mouse.y += mme->yrel;
++	}
+ 	
+ 	// z handled in mouse_button_handler
+ 	const d_event_mouse_moved event{event_type::mouse_moved, mme->xrel, mme->yrel, 0};

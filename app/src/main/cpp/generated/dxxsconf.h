@@ -21,7 +21,7 @@
 #define DXX_MAX_BUTTONS_PER_JOYSTICK 128
 #define DXX_MAX_HATS_PER_JOYSTICK 4
 #define DXX_USE_SDL_REDBOOK_AUDIO 0
-#define DXX_USE_SDLIMAGE 0
+#define DXX_USE_SDLIMAGE 1
 #define DXX_USE_SDLMIXER 1
 #define DXX_HAVE_ATTRIBUTE_ERROR
 #define dxx_compiler_attribute_error(M) __attribute__((__error__(M)))
@@ -80,6 +80,7 @@ check_ld_works=1
 check_cxx23=1
 check_libphysfs=1
 check_libSDL2=1
+check_SDL2_image=1
 check_SDL2_mixer=1
 check_attribute_error=1
 check_optimize_builtin_constant_p=0

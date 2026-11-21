@@ -66,6 +66,31 @@ static const char data_readme[] =
 	"Optional: the movies (*.mvl) and the music. File name case does not matter.\n"
 	"The shareware d2demo.hog / d2demo.pig / d2demo.ham also work.\n";
 
+/* Logs the first touch / mouse events SDL produces (diagnostics for menu taps). */
+static int SDLCALL log_input_events(void *, SDL_Event *e)
+{
+	static int n;
+	if (n >= 60)
+		return 1;
+	switch (e->type) {
+	case SDL_FINGERDOWN:
+	case SDL_FINGERUP:
+		n++;
+		LOG("input: finger %s %.3f,%.3f", e->type == SDL_FINGERDOWN ? "down" : "up", e->tfinger.x, e->tfinger.y);
+		break;
+	case SDL_MOUSEBUTTONDOWN:
+	case SDL_MOUSEBUTTONUP:
+		n++;
+		LOG("input: mouse button %d %s at %d,%d (which %u)", e->button.button, e->type == SDL_MOUSEBUTTONDOWN ? "down" : "up", e->button.x, e->button.y, e->button.which);
+		break;
+	case SDL_MOUSEMOTION:
+		n++;
+		LOG("input: mouse motion to %d,%d (which %u)", e->motion.x, e->motion.y, e->motion.which);
+		break;
+	}
+	return 1;
+}
+
 /* SDL.h turns this into SDL_main, which SDLActivity looks up with dlsym: keep it exported. */
 __attribute__((visibility("default"))) int main(int argc, char *argv[])
 {
@@ -111,6 +136,7 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 		return 0;
 	}
 	LOG("found %s, starting D2X-Rebirth", hog.c_str());
+	SDL_AddEventWatch(log_input_events, nullptr);
 
 	std::vector<char *> args;
 	args.push_back(argv[0]);
