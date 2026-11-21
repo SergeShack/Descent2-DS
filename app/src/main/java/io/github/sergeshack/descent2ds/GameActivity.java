@@ -3,6 +3,8 @@ package io.github.sergeshack.descent2ds;
 import android.content.res.Configuration;
 import android.os.Build;
 import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
 import android.system.Os;
 import android.util.Log;
 import android.view.View;
@@ -80,9 +82,19 @@ public class GameActivity extends SDLActivity {
     }
 
     @Override protected void onDestroy() {
+        final boolean quitting = isFinishing();
         CompanionActivity.finishIfRunning();
         if (instance == this) instance = null;
         super.onDestroy();
+        if (quitting) {
+            // The engine keeps a lot of process-wide state (PhysFS, SDL, game globals) and
+            // cannot start twice in one process: the next launch failed with "Failed to init
+            // PhysFS: already initialized". So the process ends with the game; the next
+            // launch gets a fresh one. A short delay lets the bottom screen finish first.
+            Log.e(DualScreen.TAG, "game finished; ending the process");
+            new Handler(Looper.getMainLooper()).postDelayed(
+                    () -> android.os.Process.killProcess(android.os.Process.myPid()), 300);
+        }
     }
 
     @Override public void onConfigurationChanged(Configuration newConfig) {
