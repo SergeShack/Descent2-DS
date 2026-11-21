@@ -70,6 +70,14 @@ static const char data_readme[] =
 static int SDLCALL log_input_events(void *, SDL_Event *e)
 {
 	static int n;
+	if (e->type == SDL_JOYDEVICEADDED) {
+		LOG("input: joystick added #%d \"%s\"", e->jdevice.which, SDL_JoystickNameForIndex(e->jdevice.which));
+		return 1;
+	}
+	if (e->type == SDL_CONTROLLERDEVICEADDED) {
+		LOG("input: game controller #%d \"%s\"", e->cdevice.which, SDL_GameControllerNameForIndex(e->cdevice.which));
+		return 1;
+	}
 	if (n >= 60)
 		return 1;
 	switch (e->type) {

@@ -21,6 +21,9 @@ public class GameActivity extends SDLActivity {
             // Pads go through Android's input path; SDL 2.30's hidapi throws on Android 14+
             // (RECEIVER_EXPORTED) and is not needed.
             Os.setenv("SDL_JOYSTICK_HIDAPI", "0", true);
+            // SDL lists the accelerometer as a joystick by default; DXX then reads the
+            // handheld's tilt as stick input (constant turning, stray button events).
+            Os.setenv("SDL_ACCELEROMETER_AS_JOYSTICK", "0", true);
             // Stage 2: the bottom window may hold focus on the other display.
             Os.setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", true);
         } catch (Exception e) {
