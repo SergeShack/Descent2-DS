@@ -40,5 +40,4 @@ README.md).
 
 - Built for the Duo Lite's two screens only; other devices are not tested.
 - Arm64 only.
-- The Guide-Bot menu's gamepad controls have not been tested on the device.
 - Multiplayer is compiled in but not tested.
