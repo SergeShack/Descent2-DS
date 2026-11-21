@@ -5,6 +5,8 @@ top screen (1920x1080) and a live automap, the status bar and touch buttons on
 the bottom screen (1280x960). The engine is [DXX-Rebirth](https://github.com/dxx-rebirth/dxx-rebirth)
 (d2x), with a set of patches in `patches/dxx-rebirth/`.
 
+![Descent 2 on Retroid Pocket Duo Lite: cockpit on the top screen, live map and touch buttons on the bottom](docs/duo-lite.jpg)
+
 No game data is included. You need your own copy of Descent 2 (or the
 shareware demo).
 
