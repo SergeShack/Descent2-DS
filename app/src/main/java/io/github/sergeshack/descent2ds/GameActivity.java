@@ -7,8 +7,13 @@ import android.util.Log;
 
 import org.libsdl.app.SDLActivity;
 
-/** D2X-Rebirth on the top screen (SDL2, GLES 1.x). Stage 1: single screen. */
+/**
+ * D2X-Rebirth on the top screen (SDL2, GLES 1.x), and the lifecycle of the
+ * bottom screen (CompanionActivity), which the engine draws through
+ * SecondScreen with the same GL context.
+ */
 public class GameActivity extends SDLActivity {
+    static volatile GameActivity instance;
     private DualScreen dual;
     private boolean stopped;
 
@@ -25,12 +30,14 @@ public class GameActivity extends SDLActivity {
             // SDL lists the accelerometer as a joystick by default; DXX then reads the
             // handheld's tilt as stick input (constant turning, stray button events).
             Os.setenv("SDL_ACCELEROMETER_AS_JOYSTICK", "0", true);
-            // Stage 2: the bottom window may hold focus on the other display.
+            // The bottom screen's focus anchor holds focus on the other display.
             Os.setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", true);
         } catch (Exception e) {
             Log.e(DualScreen.TAG, "setenv failed", e);
         }
         super.onCreate(savedInstanceState);
+        instance = this;
+        DualScreen.companionClass = CompanionActivity.class;
         dual = new DualScreen(this);
         Log.e(DualScreen.TAG, "GameActivity on display " + getWindowManager().getDefaultDisplay().getDisplayId()
                 + ", files dir " + getExternalFilesDir(null));
@@ -57,14 +64,35 @@ public class GameActivity extends SDLActivity {
         stopped = true;
     }
 
+    @Override protected void onDestroy() {
+        CompanionActivity.finishIfRunning();
+        if (instance == this) instance = null;
+        super.onDestroy();
+    }
+
     @Override public void onConfigurationChanged(Configuration newConfig) {
         super.onConfigurationChanged(newConfig);
         dual.returnToGameDisplayIfMoved("configuration");
         getWindow().getDecorView().post(() -> dual.ensureCompanion("configuration", stopped));
     }
 
+    /**
+     * With the bottom screen up, this window loses focus whenever that display
+     * takes it (at its launch, on taps). SDL would pass that on as a focus loss
+     * and the engine would treat it like leaving the game. Leaving the app still
+     * pauses the game, through onPause.
+     */
     @Override public void onWindowFocusChanged(boolean hasFocus) {
         Log.e(DualScreen.TAG, "GameActivity focus=" + hasFocus);
+        if (!hasFocus && !isFinishing() && CompanionActivity.instance != null && DualScreen.companion(this) != null) {
+            Log.e(DualScreen.TAG, "focus went to the bottom screen; the game keeps running");
+            return;
+        }
         super.onWindowFocusChanged(hasFocus);
+    }
+
+    /** CompanionActivity went to the background on its own (HOME pressed on the bottom screen). */
+    void onCompanionBackgrounded() {
+        dual.onCompanionBackgrounded(stopped);
     }
 }

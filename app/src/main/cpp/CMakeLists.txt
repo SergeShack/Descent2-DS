@@ -90,10 +90,12 @@ target_compile_definitions(dxx_common PRIVATE ${DXX_DEFS})
 target_include_directories(dxx_common PRIVATE ${GEN} ${DXX}/common/include ${DXX}/common/main ${DXX})
 target_link_libraries(dxx_common PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static)
 
-add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp vers_id_android.cpp)
+add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp vers_id_android.cpp
+  second_screen_bridge.cpp second_screen_draw.cpp)
 target_compile_options(main PRIVATE ${DXX_FLAGS})
-target_compile_definitions(main PRIVATE ${DXX_DEFS} DXX_BUILD_DESCENT=2 __STDC_FORMAT_MACROS)
-target_include_directories(main PRIVATE ${GEN} ${DXX}/common/include ${DXX}/common/main ${DXX} ${DXX}/d2x-rebirth/main)
+# DXX_USE_SECOND_SCREEN: the bottom screen of the Duo Lite (patch 0010 + second_screen_*.cpp).
+target_compile_definitions(main PRIVATE ${DXX_DEFS} DXX_BUILD_DESCENT=2 __STDC_FORMAT_MACROS DXX_USE_SECOND_SCREEN=1)
+target_include_directories(main PRIVATE ${GEN} ${DXX}/common/include ${DXX}/common/main ${DXX} ${DXX}/d2x-rebirth/main ${CMAKE_CURRENT_SOURCE_DIR})
 set_source_files_properties(${DXX}/similar/main/kconfig.cpp PROPERTIES
   COMPILE_OPTIONS "-include;${GEN}/kconfig.udlr.h")
 set_source_files_properties(${DXX}/similar/main/net_udp.cpp ${DXX}/similar/main/playsave.cpp PROPERTIES

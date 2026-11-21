@@ -1,0 +1,27 @@
+diff --git a/similar/arch/ogl/gr.cpp b/similar/arch/ogl/gr.cpp
+index d9863ab6c..d86f5aebe 100644
+--- a/similar/arch/ogl/gr.cpp
++++ b/similar/arch/ogl/gr.cpp
+@@ -162,6 +162,10 @@ static bool TestEGLError(const char* pszLocation)
+ }
+ #endif
+ 
++#if DXX_USE_SECOND_SCREEN
++void d2ds_second_screen_after_swap();
++#endif
++
+ namespace dcx {
+ 
+ void ogl_swap_buffers_internal(void)
+@@ -177,6 +181,11 @@ void ogl_swap_buffers_internal(void)
+ #endif
+ #endif
+ 	sync_helper.after_swap();
++#if DXX_USE_SECOND_SCREEN
++	/* Draws the second (bottom) screen with this same GL context; returns at
++	 * once when there is no second screen or it is not due yet. */
++	d2ds_second_screen_after_swap();
++#endif
+ }
+ 
+ }
