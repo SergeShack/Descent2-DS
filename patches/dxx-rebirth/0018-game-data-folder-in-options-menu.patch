@@ -1,0 +1,42 @@
+diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
+--- a/similar/main/menu.cpp
++++ b/similar/main/menu.cpp
+@@ -113,6 +113,10 @@
+ int d2ds_layout();
+ void d2ds_set_layout(int layout);
+ #endif
++#ifdef __ANDROID__
++/* Descent2-DS (android_main.cpp): opens the app's game data screen. */
++void d2ds_open_data_folder();
++#endif
+ 
+ namespace dcx {
+ 
+@@ -1129,6 +1133,15 @@
+ 	DXX_MENUITEM(VERB, MENU, TXT_CONTROLS_, controls)	\
+ 	DXX_MENUITEM(VERB, MENU, "Graphics...", graphics)	\
+ 	DXX_MENUITEM(VERB, MENU, "Gameplay...", misc)	\
++	D2DS_OPTIONS_DATA_FOLDER(VERB)	\
++
++#ifdef __ANDROID__
++#define D2DS_OPTIONS_DATA_FOLDER(VERB)	\
++	DXX_MENUITEM(VERB, MENU, "Game data folder...", d2ds_data_folder)	\
++
++#else
++#define D2DS_OPTIONS_DATA_FOLDER(VERB)
++#endif
+ 
+ namespace {
+ 
+@@ -1177,6 +1190,11 @@
+ 				case options_menu_items::misc:
+ 					gameplay_config();
+ 					break;
++#ifdef __ANDROID__
++				case options_menu_items::d2ds_data_folder:
++					d2ds_open_data_folder();
++					break;
++#endif
+ 			}
+ 			return window_event_result::handled;	// stay in menu until escape
+ 		}

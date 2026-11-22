@@ -9,6 +9,11 @@
     <uses-permission android:name="android.permission.VIBRATE" />
     <!-- UDP multiplayer (compiled in; upstream cannot build without it) -->
     <uses-permission android:name="android.permission.INTERNET" />
+    <!-- game data in a folder of the user's choice (DataFolder): All files access on
+         Android 11+, storage read permission before -->
+    <uses-permission android:name="android.permission.MANAGE_EXTERNAL_STORAGE" />
+    <uses-permission android:name="android.permission.READ_EXTERNAL_STORAGE"
+        android:maxSdkVersion="29" />
 
     <application android:label="Descent 2 DS"
         android:icon="@mipmap/ic_launcher"
@@ -35,6 +40,13 @@
             android:configChanges="layoutDirection|locale|orientation|uiMode|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
             android:screenOrientation="sensorLandscape"
             android:launchMode="singleTask"
+            android:resizeableActivity="true"
+            android:exported="false" />
+
+        <!-- The game data screen: which folder the data is read from, and a folder browser. -->
+        <activity android:name=".DataFolderActivity"
+            android:configChanges="orientation|screenLayout|screenSize|smallestScreenSize|keyboard|keyboardHidden|navigation|density"
+            android:screenOrientation="sensorLandscape"
             android:resizeableActivity="true"
             android:exported="false" />
 

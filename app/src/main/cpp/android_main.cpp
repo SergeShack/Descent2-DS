@@ -1,19 +1,24 @@
 /*
  * Descent2-DS Android entry point (SDL_main).
  *
- * Paths, all inside the app's external files dir (getExternalFilesDir(null),
+ * Paths, by default inside the app's external files dir (getExternalFilesDir(null),
  * no storage permission needed, reachable over USB / adb):
- *   <files>/data/   game data: descent2.hog, descent2.ham, *.pig, *.s11, *.s22, movies
- *   <files>/user/   D2X_REBIRTH_HOME: descent.cfg, pilots, saves
+ *   <files>/data/   game data: descent2.hog, descent2.ham, *.pig, *.s11, *.s22, movies;
+ *                   or the folder the user picked (D2DS_DATA_DIR, set by GameActivity
+ *                   from DataFolder); passed to the engine as -hogdir
+ *   <files>/user/   D2X_REBIRTH_HOME: descent.cfg, pilots, saves (always here)
  *
- * Without descent2.hog (or d2demo.hog) in data/, a message box says where to
- * put the files and the app exits, instead of the engine's desktop-path error.
+ * The launcher shows the game data screen (DataFolderActivity) when there are no
+ * game files; if the engine is started without them anyway, a message box says
+ * where to put the files and the app exits, instead of the engine's desktop-path error.
  * On first run descent.cfg is seeded with the top screen's resolution.
  *
  * The engine's main() is compiled as d2x_engine_main() (see CMakeLists.txt).
  */
 #include <SDL.h>
+#include <SDL_system.h>
 #include <android/log.h>
+#include <jni.h>
 #include <dirent.h>
 #include <strings.h>
 #include <sys/stat.h>
@@ -78,15 +83,6 @@ static void append_cfg_if_missing(const std::string &path, const char *key, cons
 	}
 }
 
-static const char data_readme[] =
-	"Descent 2 game data goes in this folder.\n"
-	"\n"
-	"From a Descent 2 installation (CD, GOG or Steam) copy:\n"
-	"  descent2.hog  descent2.ham  descent2.s11  descent2.s22\n"
-	"  alien1.pig  alien2.pig  fire.pig  groupa.pig  ice.pig  water.pig\n"
-	"Optional: the movies (*.mvl) and the music. File name case does not matter.\n"
-	"The shareware d2demo.hog / d2demo.pig / d2demo.ham also work.\n";
-
 /* Logs the first touch / mouse events SDL produces (diagnostics for menu taps). */
 static int SDLCALL log_input_events(void *, SDL_Event *e)
 {
@@ -120,6 +116,26 @@ static int SDLCALL log_input_events(void *, SDL_Event *e)
 	return 1;
 }
 
+/* Options > Game data folder (patch 0018): opens the game data screen over the
+ * game (GameActivity.openDataFolder). A new folder is used from the next start. */
+void d2ds_open_data_folder()
+{
+	JNIEnv *env = static_cast<JNIEnv *>(SDL_AndroidGetJNIEnv());
+	jobject activity = static_cast<jobject>(SDL_AndroidGetActivity());
+	if (!env || !activity)
+		return;
+	jclass cls = env->GetObjectClass(activity);
+	jmethodID m = env->GetMethodID(cls, "openDataFolder", "()V");
+	if (m)
+		env->CallVoidMethod(activity, m);
+	if (env->ExceptionCheck()) {
+		env->ExceptionDescribe();
+		env->ExceptionClear();
+	}
+	env->DeleteLocalRef(cls);
+	env->DeleteLocalRef(activity);
+}
+
 /* SDL.h turns this into SDL_main, which SDLActivity looks up with dlsym: keep it exported. */
 __attribute__((visibility("default"))) int main(int argc, char *argv[])
 {
@@ -130,12 +146,14 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 		return 1;
 	}
 	const std::string base = ext;
-	const std::string data = base + "/data";
+	const char *picked = getenv("D2DS_DATA_DIR");
+	const bool custom = picked && *picked;
+	const std::string data = custom ? std::string(picked) : base + "/data";
 	const std::string user = base + "/user/";
-	mkdir(data.c_str(), 0775);
+	if (!custom)
+		mkdir(data.c_str(), 0775);
 	mkdir(user.c_str(), 0775);
 	setenv("D2X_REBIRTH_HOME", user.c_str(), 1);
-	write_if_missing(data + "/README.txt", data_readme);
 
 	SDL_DisplayMode dm{};
 	int w = 1920, h = 1080;
@@ -158,7 +176,7 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_Bank", "6");
 	append_cfg_if_missing(user + "descent.cfg", "ADLMIDI_NumberOfChips", "2");
 	LOG("Descent2-DS %s", D2DS_VERSION);
-	LOG("data dir %s, user dir %s, screen %dx%d", data.c_str(), user.c_str(), w, h);
+	LOG("data dir %s%s, user dir %s, screen %dx%d", data.c_str(), custom ? " (picked)" : "", user.c_str(), w, h);
 
 	std::string hog;
 	if (!dir_has(data, {"descent2.hog", "d2demo.hog"}, &hog)) {
@@ -167,7 +185,8 @@ __attribute__((visibility("default"))) int main(int argc, char *argv[])
 			"Descent 2 game files were not found.\n\n"
 			"Copy descent2.hog, descent2.ham, the *.pig files and descent2.s11 / .s22 "
 			"from your Descent 2 installation into:\n\n" + data +
-			"\n\n(see README.txt there), then start the game again.";
+			"\n\nor pick the folder that holds them on the game data screen, "
+			"then start the game again.";
 		SDL_ShowSimpleMessageBox(SDL_MESSAGEBOX_INFORMATION, "Descent 2: game data missing", msg.c_str(), nullptr);
 		return 0;
 	}

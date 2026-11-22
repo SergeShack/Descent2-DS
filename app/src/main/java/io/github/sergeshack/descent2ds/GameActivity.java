@@ -40,6 +40,10 @@ public class GameActivity extends SDLActivity {
             Os.setenv("SDL_ACCELEROMETER_AS_JOYSTICK", "0", true);
             // The bottom screen's focus anchor holds focus on the other display.
             Os.setenv("SDL_JOYSTICK_ALLOW_BACKGROUND_EVENTS", "1", true);
+            // The data folder the user picked (DataFolder); unset = the app's own folder.
+            java.io.File data = DataFolder.custom(this);
+            if (data != null) Os.setenv("D2DS_DATA_DIR", data.getAbsolutePath(), true);
+            else Os.unsetenv("D2DS_DATA_DIR");
         } catch (Exception e) {
             Log.e(DualScreen.TAG, "setenv failed", e);
         }
@@ -148,6 +152,12 @@ public class GameActivity extends SDLActivity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         }
+    }
+
+    /** Options > Game data folder in the engine (android_main.cpp); any thread. */
+    @SuppressWarnings("unused")
+    public void openDataFolder() {
+        runOnUiThread(() -> DataFolderActivity.open(this));
     }
 
     /** CompanionActivity went to the background on its own (HOME pressed on the bottom screen). */
