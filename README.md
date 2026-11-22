@@ -27,10 +27,9 @@ shareware demo).
 ```
 
 A release build needs the signing key (see `local.env.example`). It also
-writes the files a release publishes to `release/`: the APK as
-`Descent2-DS-<version>.apk` and, the same file, as `Descent2-DS.apk` (the name
-the latest-release download link uses), and `Descent2-DS-<version>.apk.sha256`
-for both. The version is set in one place, `d2dsVersion` in
+writes the files a release publishes to `release/`: `Descent2-DS.apk` (the
+same name in every release, which the latest-release download link uses) and
+`Descent2-DS.apk.sha256`. The version is set in one place, `d2dsVersion` in
 `app/build.gradle.kts`, and shown in the main menu.
 
 `env.sh` sets up the toolchain; by default it sources `~/openmw-ds-build/env.sh`,
@@ -55,8 +54,8 @@ env.sh (`OPENMW_DS_ENV`).
 
 Download the APK of the latest release and install it:
 [Descent2-DS.apk](https://github.com/SergeShack/Descent2-DS/releases/latest/download/Descent2-DS.apk)
-(this link always points to the newest version; each release also has the APK
-under its versioned name, `Descent2-DS-<version>.apk`, with its SHA-256).
+(this link always points to the newest version; each release has the APK under
+this name, with its SHA-256 in `Descent2-DS.apk.sha256`).
 A new version installs over the old one and keeps the settings and saves.
 From a build of your own: `adb install -r app/build/outputs/apk/release/app-release.apk`
 (or the debug APK).

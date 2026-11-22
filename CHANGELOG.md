@@ -14,7 +14,7 @@
   The app's own folder stays the default and works as before.
 - The game data screen works with the gamepad: D-pad to move, A to choose,
   B to go back.
-- Each release has the APK also as `Descent2-DS.apk`, so
+- The release APK is now always called `Descent2-DS.apk`, so
   https://github.com/SergeShack/Descent2-DS/releases/latest/download/Descent2-DS.apk
   always downloads the newest version.
 

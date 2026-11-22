@@ -43,13 +43,11 @@ ls -l "$APK"
 unzip -l "$APK" | grep '\.so$'
 
 # a release build also gives the files a release publishes, in release/:
-# Descent2-DS-<version>.apk, the same file as Descent2-DS.apk (the name the
-# latest-release download link uses) and their SHA-256
+# Descent2-DS.apk (one name for every version, so the latest-release download
+# link always works) and its SHA-256
 case "$TASK" in
   *Release*)
-    V=$(sed -n 's/^val d2dsVersion = "\(.*\)"$/\1/p' app/build.gradle.kts)
     mkdir -p release
-    cp "$APK" "release/Descent2-DS-$V.apk"
     cp "$APK" release/Descent2-DS.apk
-    (cd release && sha256sum -b "Descent2-DS-$V.apk" Descent2-DS.apk > "Descent2-DS-$V.apk.sha256" && cat "Descent2-DS-$V.apk.sha256") ;;
+    (cd release && sha256sum -b Descent2-DS.apk > Descent2-DS.apk.sha256 && cat Descent2-DS.apk.sha256) ;;
 esac
