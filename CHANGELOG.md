@@ -1,5 +1,31 @@
 # Changelog
 
+## 1.1.0
+
+### Features
+
+- The game data can be in a folder of your choice, e.g. `/sdcard/Descent2`,
+  which any file manager reaches (on Android 15 most cannot open
+  `Android/data`). The game data screen shows the folder in use and has a
+  folder browser to pick another one; it comes up by itself when no game files
+  are found, and from Options > *Game data folder...* in the game. A folder is
+  only taken if it holds `descent2.hog` or `d2demo.hog`. Reading a folder
+  outside the app's own needs *All files access*, which the screen asks for.
+  The app's own folder stays the default and works as before.
+- The game data screen works with the gamepad: D-pad to move, A to choose,
+  B to go back.
+- Each release has the APK also as `Descent2-DS.apk`, so
+  https://github.com/SergeShack/Descent2-DS/releases/latest/download/Descent2-DS.apk
+  always downloads the newest version.
+
+### Notes
+
+- Configuration, pilots and saves stay in the app's own folder,
+  `/sdcard/Android/data/io.github.sergeshack.descent2ds/files/user/`, whichever
+  data folder is used. Uninstalling the app deletes them; copy that folder
+  first to keep them.
+- Installs over 1.0.0 and keeps its settings, pilots and saves.
+
 ## 1.0.0
 
 First release of Descent 2 for the Retroid Pocket Duo Lite.
