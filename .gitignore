@@ -13,3 +13,4 @@ probe/local.properties
 third_party/
 tools-local/
 local.env
+release/
