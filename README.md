@@ -22,8 +22,16 @@ shareware demo).
 ## Building
 
 ```
-./build-app.sh            # -> app/build/outputs/apk/debug/app-debug.apk
+./build-app.sh                   # -> app/build/outputs/apk/debug/app-debug.apk
+./build-app.sh assembleRelease   # -> app/build/outputs/apk/release/app-release.apk
 ```
+
+A release build needs the signing key (see `local.env.example`). It also
+writes the files a release publishes to `release/`: the APK as
+`Descent2-DS-<version>.apk` and, the same file, as `Descent2-DS.apk` (the name
+the latest-release download link uses), and `Descent2-DS-<version>.apk.sha256`
+for both. The version is set in one place, `d2dsVersion` in
+`app/build.gradle.kts`, and shown in the main menu.
 
 `env.sh` sets up the toolchain; by default it sources `~/openmw-ds-build/env.sh`,
 or the file named by `OPENMW_DS_ENV`. `build-app.sh` fetches the third-party
@@ -45,25 +53,58 @@ env.sh (`OPENMW_DS_ENV`).
 
 ## Installing
 
+Download the APK of the latest release and install it:
+[Descent2-DS.apk](https://github.com/SergeShack/Descent2-DS/releases/latest/download/Descent2-DS.apk)
+(this link always points to the newest version; each release also has the APK
+under its versioned name, `Descent2-DS-<version>.apk`, with its SHA-256).
+A new version installs over the old one and keeps the settings and saves.
+From a build of your own: `adb install -r app/build/outputs/apk/release/app-release.apk`
+(or the debug APK).
+
+Then put the game files where the game finds them. There are two places.
+
+**A folder of your choice** (e.g. `/sdcard/Descent2`), reachable with any file
+manager or over USB:
+
+1. Copy the game files there, for example with
+   ```
+   adb push descent2.hog descent2.ham descent2.s11 descent2.s22 *.pig /sdcard/Descent2/
+   ```
+2. Start the app. Without game files it shows the game data screen; choose
+   *Choose folder…*, allow *All files access* for the app on the settings page
+   that opens (Android asks for it to read folders outside the app's own), and
+   come back.
+3. Go to the folder in the browser, choose *Use this folder* (only a folder
+   with `descent2.hog` or `d2demo.hog` in it is taken), then *Start game*.
+
+The choice is kept. To change it later, use Options > *Game data folder...* in
+the game's menu; the new folder is used from the next start of the game.
+*Use the app's folder* on that screen goes back to the default.
+
+**The app's own folder**, which needs no permission (on Android 15 file
+managers usually cannot open `Android/data`, but adb can):
+
 ```
-adb install -r app/build/outputs/apk/debug/app-debug.apk
 adb push descent2.hog descent2.ham descent2.s11 descent2.s22 *.pig \
     /sdcard/Android/data/io.github.sergeshack.descent2ds/files/data/
 ```
 
+Start the app once first so it creates this folder.
+
 No copy of the game? The free Descent 2 demo (Interplay, 1996) works too:
 it is on the Internet Archive as [Descent 2 Demo](https://archive.org/details/descent-2-demo).
 From its CD image copy `D2DEMO.HOG`, `D2DEMO.HAM` and `D2DEMO.PIG` (and
-`D2DEMO.DEM`, a recorded demo, if you like) to the same folder:
+`D2DEMO.DEM`, a recorded demo, if you like) to either folder:
 
 ```
-adb push D2DEMO.HOG D2DEMO.HAM D2DEMO.PIG \
-    /sdcard/Android/data/io.github.sergeshack.descent2ds/files/data/
+adb push D2DEMO.HOG D2DEMO.HAM D2DEMO.PIG /sdcard/Descent2/
 ```
 
-Start the app once first so it creates its folders. Without game data it shows
-where to put the files. Configuration, pilots and saves are in
-`.../files/user/`; `d2ds.cfg` there holds this port's own settings.
+Configuration, pilots and saves are always in the app's own folder,
+`/sdcard/Android/data/io.github.sergeshack.descent2ds/files/user/`, whichever
+data folder is used; `d2ds.cfg` there holds this port's own settings.
+Uninstalling the app deletes that folder: to keep the pilots and saves, copy it
+first (`adb pull /sdcard/Android/data/io.github.sergeshack.descent2ds/files/user/`).
 
 `tools/run-app-from-pc.sh [seconds] [label]` installs nothing; it starts the
 game over adb and saves logcat and screenshots of both screens to `logs/`.
