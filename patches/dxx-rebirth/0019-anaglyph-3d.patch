@@ -1,0 +1,171 @@
+diff --git a/similar/main/gamerend.cpp b/similar/main/gamerend.cpp
+index d593502..98675e3 100644
+--- a/similar/main/gamerend.cpp
++++ b/similar/main/gamerend.cpp
+@@ -65,6 +65,14 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+ #include "ogl_init.h"
+ #endif
+ 
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++/* Descent2-DS anaglyph 3D: settings in gyro.cpp (d2ds.cfg), image shift in
++ * render.cpp */
++bool d2ds_anaglyph();
++int d2ds_anaglyph_depth();
++extern float d2ds_anaglyph_image_shift;
++#endif
++
+ namespace dcx {
+ int netplayerinfo_on;
+ cockpit_mode_t last_drawn_cockpit = cockpit_mode_t{UINT8_MAX};
+@@ -775,6 +783,47 @@ static void show_one_extra_view(grs_canvas &canvas, const gauge_inset_window_vie
+ uint8_t BigWindowSwitch;
+ #endif
+ 
++namespace {
++
++/* Descent2-DS red/cyan anaglyph 3D (Options > Graphics, d2ds.cfg). The big
++ * window's view is drawn twice, as the stereo formats of
++ * DXX_USE_STEREOSCOPIC_RENDER do with render_frame(-VR_eye_width) and
++ * render_frame(+VR_eye_width): the left eye into the red channel only, the
++ * right eye into green and blue. render_frame() clears the depth buffer for
++ * each eye. Inset views, the cockpit, the HUD, menus and the bottom screen
++ * are drawn after the color mask is restored, so they stay in full color. */
++static void render_big_window_view(grs_canvas &canvas, window_rendered_data &window)
++{
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++	if (d2ds_anaglyph())
++	{
++		/* depth 5 is the Descent 1.5 eye width (0.7) and image shift
++		 * (12 of 640 pixels) of the stereo formats; both scale with depth,
++		 * so the plane of zero parallax stays at the same distance. */
++		const int depth{d2ds_anaglyph_depth()};
++		const fix eye_width{depth * (F1_0 * 7) / 50};
++		const float image_shift{(24.0f / 640.0f) * depth / 5};
++		/* The offset is along the ship's right vector. The rear view turns
++		 * the view, not the ship, so there -eye_width is the right eye.
++		 * The -eye_width pass stays first: render_mine() updates the
++		 * dynamic lighting in the pass with eye_offset <= 0. */
++		const GLboolean rear{Rear_view && Viewer == ConsoleObject};
++		glColorMask(!rear, rear, rear, GL_TRUE);
++		d2ds_anaglyph_image_shift = rear ? -image_shift : image_shift;
++		render_frame(canvas, -eye_width, window);
++		glColorMask(rear, !rear, !rear, GL_TRUE);
++		d2ds_anaglyph_image_shift = rear ? image_shift : -image_shift;
++		render_frame(canvas, +eye_width, window);
++		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++		d2ds_anaglyph_image_shift = 0;
++		return;
++	}
++#endif
++	render_frame(canvas, 0, window);
++}
++
++}
++
+ //render a frame for the game
+ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_info &Controls)
+ {
+@@ -813,7 +862,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
+ 		else
+ #endif
+ 		{
+-			render_frame(canvas, 0, window);
++			render_big_window_view(canvas, window);
+ 		}
+ 
+ 		wake_up_rendered_objects(*Viewer, window);
+@@ -855,7 +904,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
+ 		else
+ #endif
+ 		{
+-			render_frame(canvas, 0, window);
++			render_big_window_view(canvas, window);
+ 		}
+ 	}
+ 	}
+diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
+index d908655..20e1b3c 100644
+--- a/similar/main/menu.cpp
++++ b/similar/main/menu.cpp
+@@ -113,6 +113,12 @@ void d2ds_stick_set_invert_pitch(bool invert);
+ int d2ds_layout();
+ void d2ds_set_layout(int layout);
+ #endif
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++/* Descent2-DS red/cyan anaglyph 3D (gyro.cpp, d2ds.cfg): on/off and depth 1-10. */
++bool d2ds_anaglyph();
++int d2ds_anaglyph_depth();
++void d2ds_set_anaglyph(bool on, int depth);
++#endif
+ #ifdef __ANDROID__
+ /* Descent2-DS (android_main.cpp): opens the app's game data screen. */
+ void d2ds_open_data_folder();
+@@ -2156,10 +2162,19 @@ void hud_config()
+ #if DXX_USE_SECOND_SCREEN
+ #define D2DS_LAYOUT_GRAPHICS_MENU(VERB)	\
+ 	DXX_MENUITEM(VERB, CHECK, "Cockpit on top screen", opt_gr_d2ds_cockpit_top, d2ds_layout() == 1)	\
++	D2DS_ANAGLYPH_GRAPHICS_MENU(VERB)	\
+ 
+ #else
+ #define D2DS_LAYOUT_GRAPHICS_MENU(VERB)
+ #endif
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++#define D2DS_ANAGLYPH_GRAPHICS_MENU(VERB)	\
++	DXX_MENUITEM(VERB, CHECK, "Anaglyph 3D (red/cyan)", opt_gr_d2ds_anaglyph, d2ds_anaglyph())	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph 3D depth", opt_gr_d2ds_anaglyph_depth, d2ds_anaglyph_depth() - 1, 0, 9)	\
++
++#else
++#define D2DS_ANAGLYPH_GRAPHICS_MENU(VERB)
++#endif
+ 
+ struct graphics_config_menu_items
+ {
+@@ -2235,6 +2250,11 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
+ 				m[opt_filter_anisotropy].value = 0;
+ 				window_create<passive_messagebox>(menu_title{TXT_ERROR}, menu_subtitle{"Anisotropic Filtering not\nsupported by your hardware/driver."}, TXT_OK, grd_curscreen->sc_canvas);
+ 			}
++#endif
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++			/* Descent2-DS: anaglyph 3D applies at once (the next frame) and is saved. */
++			else if (citem == opt_gr_d2ds_anaglyph || citem == opt_gr_d2ds_anaglyph_depth)
++				d2ds_set_anaglyph(m[opt_gr_d2ds_anaglyph].value, m[opt_gr_d2ds_anaglyph_depth].value + 1);
+ #endif
+ 			break;
+ 		}
+diff --git a/similar/main/render.cpp b/similar/main/render.cpp
+index fbc695e..bd616d0 100644
+--- a/similar/main/render.cpp
++++ b/similar/main/render.cpp
+@@ -1257,6 +1257,9 @@ static void build_object_lists(object_array &Objects, fvcsegptr &vcsegptr, const
+ }
+ 
+ int Rear_view{0};
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++float d2ds_anaglyph_image_shift;
++#endif
+ 
+ namespace dsx {
+ //renders onto current canvas
+@@ -1283,6 +1286,22 @@ void render_frame(grs_canvas &canvas, fix eye_offset, window_rendered_data &wind
+   
+ 	g3_start_frame(canvas);
+ 
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++	/* Descent2-DS anaglyph 3D (gamerend.cpp): shift this eye's image
++	 * sideways, as ogl_stereo_frame() does for the stereo formats, so that
++	 * the plane of zero parallax is in front of the ship instead of at
++	 * infinity. */
++	if (d2ds_anaglyph_image_shift != 0)
++	{
++		glMatrixMode(GL_PROJECTION);
++		std::array<GLfloat, 16> projection;
++		glGetFloatv(GL_PROJECTION_MATRIX, projection.data());
++		projection[8] += d2ds_anaglyph_image_shift;
++		glLoadMatrixf(projection.data());
++		glMatrixMode(GL_MODELVIEW);
++	}
++#endif
++
+ #if DXX_USE_STEREOSCOPIC_RENDER
+ 	// select stereo viewport/transform/buffer per left/right eye
+ 	if (VR_stereo != StereoFormat::None && eye_offset)

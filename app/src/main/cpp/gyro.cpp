@@ -25,6 +25,8 @@
  *   ShowFPS=0              1 = FPS counters on both screens (debugging)
  *   ScreenLayout=1         0 = full view on top, map + status bar + buttons below;
  *                          1 = cockpit on top, map + buttons below (Options > Graphics)
+ *   Anaglyph=0             1 = red/cyan anaglyph 3D on the top screen (Options > Graphics)
+ *   AnaglyphDepth=5        1-10, eye separation of the anaglyph 3D (Options > Graphics)
  */
 #include "dxxsconf.h"
 
@@ -53,6 +55,8 @@ struct gyro_settings {
 	int invert_pitch = 0;
 	int log = 1;
 	int show_fps = 0;
+	int anaglyph = 0;	/* red/cyan anaglyph 3D, off by default */
+	int anaglyph_depth = 5;	/* 1-10; 5 = the Descent 1.5 stereo eye width */
 	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
@@ -84,8 +88,9 @@ void save_settings()
 	if (!settings_path(path, sizeof path))
 		return;
 	if (FILE *f = fopen(path, "w")) {
-		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\n",
-		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps, g_cfg.layout);
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\nAnaglyph=%d\nAnaglyphDepth=%d\n",
+		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps, g_cfg.layout,
+		        g_cfg.anaglyph, g_cfg.anaglyph_depth);
 		fclose(f);
 	}
 }
@@ -118,6 +123,8 @@ void load_settings()
 		else if (!strcmp(key, "GyroLog")) g_cfg.log = v;
 		else if (!strcmp(key, "ShowFPS")) g_cfg.show_fps = v;
 		else if (!strcmp(key, "ScreenLayout")) g_cfg.layout = v;
+		else if (!strcmp(key, "Anaglyph")) g_cfg.anaglyph = v;
+		else if (!strcmp(key, "AnaglyphDepth")) g_cfg.anaglyph_depth = v;
 	}
 	fclose(f);
 }
@@ -270,6 +277,30 @@ void d2ds_set_layout(const int layout)
 	g_cfg.layout = layout;
 	save_settings();
 	LOG("screen layout %d", layout);
+}
+
+/* d2ds.cfg Anaglyph and AnaglyphDepth, set from Options > Graphics (patch 0019) */
+bool d2ds_anaglyph()
+{
+	load_settings();
+	return g_cfg.anaglyph;
+}
+
+int d2ds_anaglyph_depth()
+{
+	load_settings();
+	return g_cfg.anaglyph_depth < 1 ? 1 : g_cfg.anaglyph_depth > 10 ? 10 : g_cfg.anaglyph_depth;
+}
+
+void d2ds_set_anaglyph(const bool on, const int depth)
+{
+	load_settings();
+	if (g_cfg.anaglyph == on && g_cfg.anaglyph_depth == depth)
+		return;
+	g_cfg.anaglyph = on;
+	g_cfg.anaglyph_depth = depth;
+	save_settings();
+	LOG("anaglyph %d depth %d", on, depth);
 }
 
 /* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */

@@ -1,5 +1,15 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- Optional red/cyan anaglyph 3D for the view on the top screen: Options >
+  Graphics > *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D
+  depth* (1-10) for the eye separation. It switches at once and is saved in
+  `d2ds.cfg` (`Anaglyph`, `AnaglyphDepth`). The cockpit, HUD, menus, inset
+  views and the bottom screen stay in full color.
+
 ## 1.1.0
 
 ### Features

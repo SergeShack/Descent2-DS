@@ -117,6 +117,11 @@ once and is remembered:
   at full height and the buttons below
 - off: the full view on top; map, buttons and the D2 status bar below
 
+Options > Graphics > *Anaglyph 3D (red/cyan)* (off by default) draws the view
+on the top screen for red/cyan glasses, red lens on the left eye; *Anaglyph 3D
+depth* sets how strong the effect is. The cockpit, HUD, menus and the bottom
+screen stay in full color. Both switch at once and are remembered.
+
 The map on the bottom screen follows the ship. One finger drags to orbit it,
 two fingers pinch to zoom and drag to pan, a double tap resets the view.
 
