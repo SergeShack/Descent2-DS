@@ -120,7 +120,9 @@ once and is remembered:
 Options > Graphics > *Anaglyph 3D (red/cyan)* (off by default) draws the view
 on the top screen for red/cyan glasses, red lens on the left eye; *Anaglyph 3D
 depth* sets how strong the effect is. The cockpit, HUD, menus and the bottom
-screen stay in full color. Both switch at once and are remembered.
+screen stay in full color; the map is anaglyph too unless *Anaglyph on map*
+is off. They switch at once and are remembered. *Bottom screen 60 fps (test)*
+redraws the bottom screen at 60 instead of 30 Hz.
 
 The map on the bottom screen follows the ship. One finger drags to orbit it,
 two fingers pinch to zoom and drag to pan, a double tap resets the view.

@@ -27,6 +27,8 @@
  *                          1 = cockpit on top, map + buttons below (Options > Graphics)
  *   Anaglyph=0             1 = red/cyan anaglyph 3D on the top screen (Options > Graphics)
  *   AnaglyphDepth=5        1-10, eye separation of the anaglyph 3D (Options > Graphics)
+ *   AnaglyphMap=1          1 = the map is anaglyph 3D too while Anaglyph=1 (Options > Graphics)
+ *   BottomScreen60=0       1 = bottom screen redrawn at 60 instead of 30 Hz (test, Options > Graphics)
  */
 #include "dxxsconf.h"
 
@@ -56,7 +58,9 @@ struct gyro_settings {
 	int log = 1;
 	int show_fps = 0;
 	int anaglyph = 0;	/* red/cyan anaglyph 3D, off by default */
-	int anaglyph_depth = 5;	/* 1-10; 5 = the Descent 1.5 stereo eye width */
+	int anaglyph_depth = 5;
+	int anaglyph_map = 1;	/* the map in anaglyph too, when anaglyph is on */
+	int bottom_60 = 0;	/* bottom screen at 60 Hz (test); 0 = 30 Hz */	/* 1-10; 5 = the Descent 1.5 stereo eye width */
 	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
@@ -88,9 +92,9 @@ void save_settings()
 	if (!settings_path(path, sizeof path))
 		return;
 	if (FILE *f = fopen(path, "w")) {
-		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\nAnaglyph=%d\nAnaglyphDepth=%d\n",
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\nAnaglyph=%d\nAnaglyphDepth=%d\nAnaglyphMap=%d\nBottomScreen60=%d\n",
 		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps, g_cfg.layout,
-		        g_cfg.anaglyph, g_cfg.anaglyph_depth);
+		        g_cfg.anaglyph, g_cfg.anaglyph_depth, g_cfg.anaglyph_map, g_cfg.bottom_60);
 		fclose(f);
 	}
 }
@@ -125,6 +129,8 @@ void load_settings()
 		else if (!strcmp(key, "ScreenLayout")) g_cfg.layout = v;
 		else if (!strcmp(key, "Anaglyph")) g_cfg.anaglyph = v;
 		else if (!strcmp(key, "AnaglyphDepth")) g_cfg.anaglyph_depth = v;
+		else if (!strcmp(key, "AnaglyphMap")) g_cfg.anaglyph_map = v;
+		else if (!strcmp(key, "BottomScreen60")) g_cfg.bottom_60 = v;
 	}
 	fclose(f);
 }
@@ -301,6 +307,40 @@ void d2ds_set_anaglyph(const bool on, const int depth)
 	g_cfg.anaglyph_depth = depth;
 	save_settings();
 	LOG("anaglyph %d depth %d", on, depth);
+}
+
+/* d2ds.cfg AnaglyphMap, set from Options > Graphics (patch 0021) */
+bool d2ds_anaglyph_map()
+{
+	load_settings();
+	return g_cfg.anaglyph_map;
+}
+
+void d2ds_set_anaglyph_map(const bool on)
+{
+	load_settings();
+	if (g_cfg.anaglyph_map == on)
+		return;
+	g_cfg.anaglyph_map = on;
+	save_settings();
+	LOG("anaglyph map %d", on);
+}
+
+/* d2ds.cfg BottomScreen60, set from Options > Graphics (patch 0020) */
+bool d2ds_bottom_60fps()
+{
+	load_settings();
+	return g_cfg.bottom_60;
+}
+
+void d2ds_set_bottom_60fps(const bool on)
+{
+	load_settings();
+	if (g_cfg.bottom_60 == on)
+		return;
+	g_cfg.bottom_60 = on;
+	save_settings();
+	LOG("bottom screen %d Hz", on ? 60 : 30);
 }
 
 /* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */
