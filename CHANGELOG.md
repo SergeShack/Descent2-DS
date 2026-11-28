@@ -4,20 +4,16 @@
 
 ### Features
 
-- Optional red/cyan anaglyph 3D for the view on the top screen: Options >
-  Graphics > *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D
-  depth* (1-10) for the eye separation. It switches at once and is saved in
-  `d2ds.cfg` (`Anaglyph`, `AnaglyphDepth`). The cockpit, HUD, menus and
-  inset views stay in full color.
-- With anaglyph 3D on, the map is in anaglyph 3D too: the live map on the
-  bottom screen and the full-screen automap, converging on the ship, with the
-  depth setting scaled to the map's camera distance. Options > Graphics >
-  *Anaglyph on map* (on by default; `AnaglyphMap`) turns this off. The status
-  bar, buttons and frames stay in full color.
-- Test option: Options > Graphics > *Bottom screen 60 fps (test)* (off by
-  default; `BottomScreen60`) redraws the bottom screen after every top frame,
-  60 instead of 30 times a second. The top screen stayed at 60 fps in every
-  combination measured on the Duo Lite.
+- Optional red/cyan anaglyph 3D on both screens: Options > Graphics >
+  *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10)
+  for the eye separation. It covers the view on the top screen, the map on the
+  bottom screen and the full-screen automap; the map converges on the ship,
+  with the depth scaled to its camera distance. The cockpit, HUD, menus, inset
+  views, status bar and buttons stay in full color. It switches at once and is
+  saved in `d2ds.cfg` (`Anaglyph`, `AnaglyphDepth`).
+- The bottom screen is redrawn at 60 instead of 30 frames per second, once per
+  top frame. Measured on the Duo Lite, the top screen stays at 60 in every mode,
+  the GPU under 50% busy, at the same temperatures as before.
 
 ## 1.1.0
 

@@ -8,9 +8,10 @@
  * Outside a level: the stage 2 test screen.
  *
  * Called from ogl_swap_buffers_internal() right after the top screen's swap
- * (patch 0010), on the SDL thread, in SDL's GL context, at most 30 times a
- * second (after every top frame with BottomScreen60=1). Uses a 1280x960
- * grs_canvas of its own; DXX's 2D code maps canvas coordinates through
+ * (patch 0010), on the SDL thread, in SDL's GL context, once per top frame
+ * (60 Hz; it was 30 Hz until measurements on the Duo Lite showed the top
+ * staying at 60 with the GPU under 50% busy). Uses a 1280x960 grs_canvas of
+ * its own; DXX's 2D code maps canvas coordinates through
  * last_width/last_height, so those and the viewport are switched to the
  * bottom size for the duration and restored afterwards.
  */
@@ -65,8 +66,6 @@ void d2ds_draw_status_bar(grs_canvas &canvas);
 
 /* gyro.cpp: d2ds.cfg ShowFPS */
 bool d2ds_cfg_show_fps();
-/* gyro.cpp: d2ds.cfg BottomScreen60: draw the bottom screen after every top frame (60 Hz) */
-bool d2ds_bottom_60fps();
 /* gyro.cpp: d2ds.cfg ScreenLayout: 0 = full view on top, status bar below; 1 = cockpit on top */
 int d2ds_layout();
 /* escort.cpp (patch 0016): the open Guide-Bot menu's text, or nullptr */
@@ -74,10 +73,7 @@ const char *d2ds_escort_menu_text();
 
 namespace {
 
-constexpr int frame_ms = 33;	/* 30 Hz; lower it (50 = 20 Hz, 66 = 15 Hz) if the top ever drops below 60.
-				 * BottomScreen60=1 skips this limit: one bottom frame per top frame. */
-
-uint32_t g_next_ms, g_fps_t0, g_bfps_t0;
+uint32_t g_fps_t0, g_bfps_t0;
 unsigned g_top_frames, g_bottom_frames;
 float g_top_fps, g_bottom_fps;
 dcx::grs_main_canvas g_canvas;	/* like grd_curscreen->sc_canvas: bm_mode::ogl, no pixel buffer */
@@ -845,15 +841,6 @@ void d2ds_second_screen_after_swap()
 		g_top_fps = g_top_frames * 1000.0f / float(now - g_fps_t0);
 		g_top_frames = 0;
 		g_fps_t0 = now;
-	}
-	if (d2ds_bottom_60fps())
-		g_next_ms = now;
-	else {
-		if (int32_t(now - g_next_ms) < 0)
-			return;
-		g_next_ms += frame_ms;
-		if (int32_t(now - g_next_ms) > 100)
-			g_next_ms = now + frame_ms;	/* fell behind (pause etc.): resync, no burst */
 	}
 
 	int w = 0, h = 0;

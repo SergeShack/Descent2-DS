@@ -1,0 +1,78 @@
+diff --git a/similar/main/automap.cpp b/similar/main/automap.cpp
+index 13b60f2..d791091 100644
+--- a/similar/main/automap.cpp
++++ b/similar/main/automap.cpp
+@@ -33,6 +33,12 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+ #include "ogl_init.h"
+ #endif
+ 
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++/* Descent2-DS anaglyph 3D (gyro.cpp, d2ds.cfg) */
++bool d2ds_anaglyph();
++int d2ds_anaglyph_depth();
++#endif
++
+ #include "dxxerror.h"
+ #include "3d.h"
+ #include "inferno.h"
+@@ -952,6 +958,39 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
+ 	g3_end_frame();
+ }
+ 
++/* Descent2-DS: the map's 3D part, in red/cyan anaglyph when Anaglyph 3D is
++ * on (Options > Graphics), like the view on the top screen. The map's camera
++ * looks at a point am.viewDist ahead (the ship, or the free-flight target),
++ * tens to hundreds of units away, so the eye separation is a fraction of
++ * that distance (depth 5: 1/30, the usual stereo rule) rather than the ship
++ * view's 0.7. Each eye turns towards that point, so it is the plane of zero
++ * parallax. Red: left eye; green and blue: right eye. Each pass of
++ * draw_automap_core() starts a 3D frame, which clears the depth buffer. */
++static void draw_automap_3d(fvcobjptr &vcobjptr, automap_data &am, grs_canvas &canvas)
++{
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++	if (d2ds_anaglyph() && am.viewDist > 0)
++	{
++		const auto center{am.view_position};
++		const auto view{am.viewMatrix};
++		const auto target{vm_vec_scale_add(center, view.fvec, am.viewDist)};
++		const fix eye_width{static_cast<fix>((static_cast<int64_t>(am.viewDist) * d2ds_anaglyph_depth()) / 150)};
++		for (const int side : {-1, 1})
++		{
++			glColorMask(side < 0, side > 0, side > 0, GL_TRUE);
++			am.view_position = vm_vec_scale_add(center, view.rvec, side * eye_width);
++			am.viewMatrix = vm_vector_to_matrix_u(vm_vec_build_sub(target, am.view_position), view.uvec);
++			draw_automap_core(vcobjptr, am, canvas, 0);
++		}
++		glColorMask(GL_TRUE, GL_TRUE, GL_TRUE, GL_TRUE);
++		am.view_position = center;
++		am.viewMatrix = view;
++		return;
++	}
++#endif
++	draw_automap_core(vcobjptr, am, canvas, 0);
++}
++
+ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+ {
+ #if DXX_USE_STEREOSCOPIC_RENDER
+@@ -1040,7 +1079,10 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+ 		am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
+ 
+ 	am.view_position.x += eye;	// stereo viewpoint offset
+-	draw_automap_core(vcobjptr, am, canvas, eye);
++	if (eye == 0)
++		draw_automap_3d(vcobjptr, am, canvas);
++	else
++		draw_automap_core(vcobjptr, am, canvas, eye);
+ 
+ 	SCREEN_SIZE_STEREO;
+ 	name_frame(canvas, am, dx, dy);
+@@ -1943,7 +1985,7 @@ void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const
+ 	vm_matrix_x_matrix(am.viewMatrix, plrobj.orient, tempm);
+ 	am.viewDist = view_dist;
+ 	am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
+-	draw_automap_core(vcobjptr, am, am.automap_view, 0);
++	draw_automap_3d(vcobjptr, am, am.automap_view);
+ }
+ 
+ void d2ds_live_automap_view_axes(vms_vector &right, vms_vector &up)
