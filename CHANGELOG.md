@@ -15,19 +15,20 @@
 - Its settings in Options > Graphics apply at once and are saved in
   `d2ds.cfg`: *Anaglyph eye separation* (1-10, 3 by default, each step about
   1.2 times the last), *Anaglyph convergence* (the distance where the view
-  is flat, 1-10, 5 by default, about one segment ahead), *Anaglyph map
+  is flat, 1-10, 4 by default, a little under one segment ahead), *Anaglyph map
   depth* (1-10, 2 by default, on the scale of the eye separation; the maps
-  converge on the ship), *Anaglyph brightness* (0.80-2.00, 1.30 by
-  default), *Anaglyph color* (0-100%), *Anaglyph white limit* (50-200%,
-  scales both lenses' limits) and *Anaglyph swap eyes* (red lens on the
+  converge on the ship), *Anaglyph brightness* (0.80-2.00, 1.25 by
+  default), *Anaglyph color* (0-100%, 80% by default), *Anaglyph white
+  limit* (50-200% of the reference preset, 110% by default, scales both
+  lenses' limits) and *Anaglyph swap eyes* (red lens on the
   right eye).
 - In 3D the maps' lines are 4 pixels wide instead of 2, which keeps thin
   lines from breaking up in the two colours.
 - `d2ds.cfg` also has the values the menu does not show (read at start;
   defaults in brackets): `AnaglyphMapLineWidth` (4.0), `AnaglyphRedGain`
   (1.15), `AnaglyphCyanGain` (1.40), `AnaglyphShoulder` (0.25), and the
-  white limits per lens, `AnaglyphWhiteRed` (0.31) and `AnaglyphWhiteCyan`
-  (0.43).
+  white limits per lens, `AnaglyphWhiteRed` (0.34) and `AnaglyphWhiteCyan`
+  (0.47).
 - The bottom screen is redrawn at 60 instead of 30 frames per second, once per
   top frame. Measured on the Duo Lite, the top screen stays at 60 in every
   mode, with the GPU under 50% busy.

@@ -31,23 +31,24 @@
  *   AnaglyphSeparation=3        * 1-10, the eyes' distance in the ship's view;
  *                                 each step about 1.2x, 10 = 2.5 times 5
  *                                 (AnaglyphDepth of earlier versions)
- *   AnaglyphConvergence=5       * 1-10, the distance of zero parallax in the
+ *   AnaglyphConvergence=4       * 1-10, the distance of zero parallax in the
  *                                 ship's view: 5 = 19 units (about one
  *                                 segment), each step 1.19x
  *   AnaglyphMapDepth=2          * 1-10, the maps' depth, on the scale of
  *                                 AnaglyphSeparation; they converge on the ship
  *   AnaglyphSwapEyes=0          * 1 = red lens on the right eye
- * The colour pipeline (anaglyph.cpp); the defaults are the reference preset
+ * The colour pipeline (anaglyph.cpp); the defaults are those chosen on the
+ * Duo Lite on 2026-12-05, from the reference preset
  * "Dubois White Comfort" of 2026-12-03:
- *   AnaglyphExposure=1.30       * linear light multiplied before the Dubois
+ *   AnaglyphExposure=1.25       * linear light multiplied before the Dubois
  *                                 matrix (menu: brightness, 0.80-2.00)
- *   AnaglyphSaturation=1.00     * 0 = grey, 1 = full colour, before the matrix
+ *   AnaglyphSaturation=0.80     * 0 = grey, 1 = full colour, before the matrix
  *                                 (menu: color, 0-100%)
  *   AnaglyphRedGain=1.15          white comfort: gain of the red channel
  *   AnaglyphCyanGain=1.40         gain of green and blue
  *   AnaglyphShoulder=0.25         0 = hard limit, 1 = soft roll-off
- *   AnaglyphWhiteRed=0.31       * limit of the red channel (linear)
- *   AnaglyphWhiteCyan=0.43      * limit of green and blue (linear); the menu's
+ *   AnaglyphWhiteRed=0.34       * limit of the red channel (linear)
+ *   AnaglyphWhiteCyan=0.47      * limit of green and blue (linear); the menu's
  *                                 white limit (50-200%) scales both
  *   AnaglyphMapLineWidth=4.0      width of the maps' lines in pixels, while
  *                                 the anaglyph is on (off: the engine's own)
@@ -81,16 +82,16 @@ struct gyro_settings {
 	int show_fps = 0;
 	int anaglyph = 0;	/* red/cyan anaglyph 3D, off by default */
 	int anaglyph_separation = 3;	/* 1-10, see d2ds_anaglyph_parallax() */
-	int anaglyph_convergence = 5;	/* 1-10, see d2ds_anaglyph_convergence() */
+	int anaglyph_convergence = 4;	/* 1-10, see d2ds_anaglyph_convergence() */
 	int anaglyph_map_depth = 2;	/* 1-10, on the scale of the separation */
 	int anaglyph_swap_eyes = 0;
-	float anaglyph_exposure = 1.30f;
-	float anaglyph_saturation = 1.00f;
+	float anaglyph_exposure = 1.25f;
+	float anaglyph_saturation = 0.80f;
 	float anaglyph_red_gain = 1.15f;
 	float anaglyph_cyan_gain = 1.40f;
 	float anaglyph_shoulder = 0.25f;
-	float anaglyph_white_red = 0.31f;
-	float anaglyph_white_cyan = 0.43f;
+	float anaglyph_white_red = 0.34f;
+	float anaglyph_white_cyan = 0.47f;
 	float anaglyph_map_line_width = 4.0f;
 	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
