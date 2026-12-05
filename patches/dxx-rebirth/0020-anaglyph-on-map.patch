@@ -1,8 +1,8 @@
 diff --git a/similar/main/automap.cpp b/similar/main/automap.cpp
-index 13b60f2..5047e53 100644
+index 13b60f2..72a4888 100644
 --- a/similar/main/automap.cpp
 +++ b/similar/main/automap.cpp
-@@ -33,6 +33,16 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+@@ -33,6 +33,18 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
  #include "ogl_init.h"
  #endif
  
@@ -14,12 +14,26 @@ index 13b60f2..5047e53 100644
 +float d2ds_stereo_line_width(float w);
 +bool d2ds_stereo_eye(int eye, int x, int y, int w, int h);
 +void d2ds_stereo_eyes_done(int x, int y, int w, int h);
++/* width of the map's lines in the anaglyph passes, 0 = the engine's own */
++static float d2ds_map_line_width;
 +#endif
 +
  #include "dxxerror.h"
  #include "3d.h"
  #include "inferno.h"
-@@ -952,6 +962,48 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
+@@ -871,6 +883,11 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
+ {
+ 	g3_start_frame(canvas);
+ 	render_start_frame();
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++	/* after g3_start_frame(), which sets the engine's width */
++	if (d2ds_map_line_width > 0)
++		d2ds_stereo_line_width(d2ds_map_line_width);
++#endif
+ 
+ #if DXX_USE_STEREOSCOPIC_RENDER
+ 	// select stereo viewport/transform/buffer per left/right eye
+@@ -952,6 +969,50 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
  	g3_end_frame();
  }
  
@@ -46,7 +60,8 @@ index 13b60f2..5047e53 100644
 +		/* toed-in eyes: parallax at infinity (per eye, normalized) is
 +		 * about eye_width / viewDist for a projection scale near 1 */
 +		const fix eye_width{static_cast<fix>(am.viewDist * d2ds_anaglyph_map_parallax())};
-+		const float line_width{d2ds_stereo_line_width(d2ds_anaglyph_map_line_width())};
++		d2ds_map_line_width = d2ds_anaglyph_map_line_width();
++		const float engine_line_width{d2ds_stereo_line_width(d2ds_map_line_width)};
 +		for (const int side : {-1, 1})
 +		{
 +			if (side > 0)
@@ -56,7 +71,8 @@ index 13b60f2..5047e53 100644
 +			draw_automap_core(vcobjptr, am, canvas, 0);
 +		}
 +		d2ds_stereo_eyes_done(x, y, w, h);
-+		d2ds_stereo_line_width(line_width);
++		d2ds_map_line_width = 0;
++		d2ds_stereo_line_width(engine_line_width);
 +		am.view_position = center;
 +		am.viewMatrix = view;
 +		return;
@@ -68,7 +84,7 @@ index 13b60f2..5047e53 100644
  static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
  {
  #if DXX_USE_STEREOSCOPIC_RENDER
-@@ -1040,7 +1092,10 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+@@ -1040,7 +1101,10 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
  		am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
  
  	am.view_position.x += eye;	// stereo viewpoint offset
@@ -80,7 +96,7 @@ index 13b60f2..5047e53 100644
  
  	SCREEN_SIZE_STEREO;
  	name_frame(canvas, am, dx, dy);
-@@ -1943,7 +1998,7 @@ void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const
+@@ -1943,7 +2007,7 @@ void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const
  	vm_matrix_x_matrix(am.viewMatrix, plrobj.orient, tempm);
  	am.viewDist = view_dist;
  	am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);

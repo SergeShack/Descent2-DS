@@ -38,7 +38,7 @@
  *   AnaglyphWhiteRed=0.31     limit of the red channel (linear)
  *   AnaglyphWhiteCyan=0.43    limit of green and blue (linear)
  *   AnaglyphMapDepth=0.50     the map's depth, relative to the view's
- *   AnaglyphMapLineWidth=3.0  width of the map's lines in pixels, while the
+ *   AnaglyphMapLineWidth=4.0  width of the map's lines in pixels, while the
  *                             anaglyph is on (off: the engine's own width)
  */
 #include "dxxsconf.h"
@@ -78,7 +78,7 @@ struct gyro_settings {
 	float anaglyph_white_red = 0.31f;
 	float anaglyph_white_cyan = 0.43f;
 	float anaglyph_map_depth = 0.50f;
-	float anaglyph_map_line_width = 3.0f;
+	float anaglyph_map_line_width = 4.0f;
 	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
