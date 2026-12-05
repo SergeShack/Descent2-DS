@@ -5,11 +5,12 @@
 ### Features
 
 - Optional red/cyan anaglyph 3D on both screens: Options > Graphics >
-  *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10)
-  for the eye separation. It covers the view on the top screen, the map on the
-  bottom screen and the full-screen automap; the map converges on the ship,
-  at half the view's depth (`AnaglyphMapDepth`, 0.50) and with its lines
-  4 pixels wide instead of 2 (`AnaglyphMapLineWidth`), which keeps thin
+  *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10,
+  3 by default) for the eye separation. It covers the view on the top
+  screen, the map on the bottom screen and the full-screen automap; the map
+  converges on the ship, at half the view's depth (`AnaglyphMapDepth`, 0.50)
+  and with its lines 4 pixels wide instead of 2 (`AnaglyphMapLineWidth`),
+  which keeps thin
   lines from breaking up in the two colours. The colours are mixed with the
   Dubois red/cyan matrix and a "white comfort" limit per lens, which keeps
   reds and whites from flickering between the eyes. The cockpit, HUD and menus

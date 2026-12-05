@@ -26,7 +26,7 @@
  *   ScreenLayout=1         0 = full view on top, map + status bar + buttons below;
  *                          1 = cockpit on top, map + buttons below (Options > Graphics)
  *   Anaglyph=0             1 = red/cyan anaglyph 3D (Dubois) on both screens (Options > Graphics)
- *   AnaglyphDepth=5        1-10, eye separation of the anaglyph 3D (Options > Graphics);
+ *   AnaglyphDepth=3        1-10, eye separation of the anaglyph 3D (Options > Graphics);
  *                          each step about 1.2x, 10 = 2.5 times 5
  * The anaglyph's colour pipeline (anaglyph.cpp), read at start; the defaults
  * are the reference preset "Dubois White Comfort" of 2026-12-03:
@@ -69,7 +69,7 @@ struct gyro_settings {
 	int log = 1;
 	int show_fps = 0;
 	int anaglyph = 0;	/* red/cyan anaglyph 3D, off by default */
-	int anaglyph_depth = 5;	/* 1-10; 5 = the reference preset's parallax */
+	int anaglyph_depth = 3;	/* 1-10, see d2ds_anaglyph_parallax() */
 	float anaglyph_exposure = 1.30f;
 	float anaglyph_saturation = 1.00f;
 	float anaglyph_red_gain = 1.15f;
