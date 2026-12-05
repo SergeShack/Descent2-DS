@@ -25,21 +25,32 @@
  *   ShowFPS=0              1 = FPS counters on both screens (debugging)
  *   ScreenLayout=1         0 = full view on top, map + status bar + buttons below;
  *                          1 = cockpit on top, map + buttons below (Options > Graphics)
- *   Anaglyph=0             1 = red/cyan anaglyph 3D (Dubois) on both screens (Options > Graphics)
- *   AnaglyphDepth=3        1-10, eye separation of the anaglyph 3D (Options > Graphics);
- *                          each step about 1.2x, 10 = 2.5 times 5
- * The anaglyph's colour pipeline (anaglyph.cpp), read at start; the defaults
- * are the reference preset "Dubois White Comfort" of 2026-12-03:
- *   AnaglyphExposure=1.30     linear light multiplied before the Dubois matrix
- *   AnaglyphSaturation=1.00   0 = grey, 1 = full colour, before the matrix
- *   AnaglyphRedGain=1.15      white comfort: gain of the red channel
- *   AnaglyphCyanGain=1.40     gain of green and blue
- *   AnaglyphShoulder=0.25     0 = hard limit, 1 = soft roll-off
- *   AnaglyphWhiteRed=0.31     limit of the red channel (linear)
- *   AnaglyphWhiteCyan=0.43    limit of green and blue (linear)
- *   AnaglyphMapDepth=0.50     the map's depth, relative to the view's
- *   AnaglyphMapLineWidth=4.0  width of the map's lines in pixels, while the
- *                             anaglyph is on (off: the engine's own width)
+ * Red/cyan anaglyph 3D (Dubois) on both screens; the keys marked * are in
+ * Options > Graphics, which applies them at once and saves the file:
+ *   Anaglyph=0                  * 1 = on
+ *   AnaglyphSeparation=3        * 1-10, the eyes' distance in the ship's view;
+ *                                 each step about 1.2x, 10 = 2.5 times 5
+ *                                 (AnaglyphDepth of earlier versions)
+ *   AnaglyphConvergence=5       * 1-10, the distance of zero parallax in the
+ *                                 ship's view: 5 = 19 units (about one
+ *                                 segment), each step 1.19x
+ *   AnaglyphMapDepth=2          * 1-10, the maps' depth, on the scale of
+ *                                 AnaglyphSeparation; they converge on the ship
+ *   AnaglyphSwapEyes=0          * 1 = red lens on the right eye
+ * The colour pipeline (anaglyph.cpp); the defaults are the reference preset
+ * "Dubois White Comfort" of 2026-12-03:
+ *   AnaglyphExposure=1.30       * linear light multiplied before the Dubois
+ *                                 matrix (menu: brightness, 0.80-2.00)
+ *   AnaglyphSaturation=1.00     * 0 = grey, 1 = full colour, before the matrix
+ *                                 (menu: color, 0-100%)
+ *   AnaglyphRedGain=1.15          white comfort: gain of the red channel
+ *   AnaglyphCyanGain=1.40         gain of green and blue
+ *   AnaglyphShoulder=0.25         0 = hard limit, 1 = soft roll-off
+ *   AnaglyphWhiteRed=0.31       * limit of the red channel (linear)
+ *   AnaglyphWhiteCyan=0.43      * limit of green and blue (linear); the menu's
+ *                                 white limit (50-200%) scales both
+ *   AnaglyphMapLineWidth=4.0      width of the maps' lines in pixels, while
+ *                                 the anaglyph is on (off: the engine's own)
  */
 #include "dxxsconf.h"
 
@@ -69,7 +80,10 @@ struct gyro_settings {
 	int log = 1;
 	int show_fps = 0;
 	int anaglyph = 0;	/* red/cyan anaglyph 3D, off by default */
-	int anaglyph_depth = 3;	/* 1-10, see d2ds_anaglyph_parallax() */
+	int anaglyph_separation = 3;	/* 1-10, see d2ds_anaglyph_parallax() */
+	int anaglyph_convergence = 5;	/* 1-10, see d2ds_anaglyph_convergence() */
+	int anaglyph_map_depth = 2;	/* 1-10, on the scale of the separation */
+	int anaglyph_swap_eyes = 0;
 	float anaglyph_exposure = 1.30f;
 	float anaglyph_saturation = 1.00f;
 	float anaglyph_red_gain = 1.15f;
@@ -77,12 +91,26 @@ struct gyro_settings {
 	float anaglyph_shoulder = 0.25f;
 	float anaglyph_white_red = 0.31f;
 	float anaglyph_white_cyan = 0.43f;
-	float anaglyph_map_depth = 0.50f;
 	float anaglyph_map_line_width = 4.0f;
 	int layout = 1;	/* 1 = cockpit on top, map below (default); 0 = full view on top, status bar below */	/* FPS counters on both screens (debugging) */
 } g_cfg;
 
 bool g_loaded;
+
+int clamp_level(const int v)
+{
+	return v < 1 ? 1 : v > 10 ? 10 : v;
+}
+
+/* Parallax at infinity of a separation level, as a fraction of the view's
+ * width (both eyes together). Level 5 is 0.0143, four times the reference
+ * preset of the Stereo Lab (eye separation 0.05, convergence 6.75, focal
+ * length 1.55 at 16:10: 0.0036), which looked flat in the game; each step is
+ * 1.2 times the last, 10 is 2.5 times 5, 1 about half of it. */
+float parallax_of(const int level)
+{
+	return 0.0143f * std::exp2((clamp_level(level) - 5) * 0.2644f);
+}
 
 bool g_init, g_available, g_on;
 SDL_Sensor *g_sensor;
@@ -110,15 +138,16 @@ void save_settings()
 	if (!settings_path(path, sizeof path))
 		return;
 	if (FILE *f = fopen(path, "w")) {
-		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\nAnaglyph=%d\nAnaglyphDepth=%d\n"
+		fprintf(f, "GyroEnabled=%d\nGyroSensitivity=%d\nGyroYawAxis=%d\nGyroPitchAxis=%d\nGyroDeadzone=%d\nGyroInvertPitch=%d\nGyroLog=%d\nShowFPS=%d\nScreenLayout=%d\n"
+		           "Anaglyph=%d\nAnaglyphSeparation=%d\nAnaglyphConvergence=%d\nAnaglyphMapDepth=%d\nAnaglyphSwapEyes=%d\n"
 		           "AnaglyphExposure=%.2f\nAnaglyphSaturation=%.2f\nAnaglyphRedGain=%.2f\nAnaglyphCyanGain=%.2f\n"
 		           "AnaglyphShoulder=%.2f\nAnaglyphWhiteRed=%.2f\nAnaglyphWhiteCyan=%.2f\n"
-		           "AnaglyphMapDepth=%.2f\nAnaglyphMapLineWidth=%.1f\n",
+		           "AnaglyphMapLineWidth=%.1f\n",
 		        g_cfg.enabled, g_cfg.sensitivity, g_cfg.yaw_axis, g_cfg.pitch_axis, g_cfg.deadzone_mrad, g_cfg.invert_pitch, g_cfg.log, g_cfg.show_fps, g_cfg.layout,
-		        g_cfg.anaglyph, g_cfg.anaglyph_depth,
+		        g_cfg.anaglyph, g_cfg.anaglyph_separation, g_cfg.anaglyph_convergence, g_cfg.anaglyph_map_depth, g_cfg.anaglyph_swap_eyes,
 		        g_cfg.anaglyph_exposure, g_cfg.anaglyph_saturation, g_cfg.anaglyph_red_gain, g_cfg.anaglyph_cyan_gain,
 		        g_cfg.anaglyph_shoulder, g_cfg.anaglyph_white_red, g_cfg.anaglyph_white_cyan,
-		        g_cfg.anaglyph_map_depth, g_cfg.anaglyph_map_line_width);
+		        g_cfg.anaglyph_map_line_width);
 		fclose(f);
 	}
 }
@@ -137,6 +166,7 @@ void load_settings()
 		return;
 	}
 	char line[128];
+	float old_map_depth = -1;	/* 1.2.0 test builds: a part of the view's depth */
 	while (fgets(line, sizeof line, f)) {
 		char key[64];
 		float fv;
@@ -153,7 +183,15 @@ void load_settings()
 		else if (!strcmp(key, "ShowFPS")) g_cfg.show_fps = v;
 		else if (!strcmp(key, "ScreenLayout")) g_cfg.layout = v;
 		else if (!strcmp(key, "Anaglyph")) g_cfg.anaglyph = v;
-		else if (!strcmp(key, "AnaglyphDepth")) g_cfg.anaglyph_depth = v;
+		else if (!strcmp(key, "AnaglyphDepth") || !strcmp(key, "AnaglyphSeparation")) g_cfg.anaglyph_separation = v;
+		else if (!strcmp(key, "AnaglyphConvergence")) g_cfg.anaglyph_convergence = v;
+		else if (!strcmp(key, "AnaglyphMapDepth")) {
+			if (fv < 1)
+				old_map_depth = fv;
+			else
+				g_cfg.anaglyph_map_depth = v;
+		}
+		else if (!strcmp(key, "AnaglyphSwapEyes")) g_cfg.anaglyph_swap_eyes = v;
 		else if (!strcmp(key, "AnaglyphExposure")) g_cfg.anaglyph_exposure = fv;
 		else if (!strcmp(key, "AnaglyphSaturation")) g_cfg.anaglyph_saturation = fv;
 		else if (!strcmp(key, "AnaglyphRedGain")) g_cfg.anaglyph_red_gain = fv;
@@ -161,10 +199,11 @@ void load_settings()
 		else if (!strcmp(key, "AnaglyphShoulder")) g_cfg.anaglyph_shoulder = fv;
 		else if (!strcmp(key, "AnaglyphWhiteRed")) g_cfg.anaglyph_white_red = fv;
 		else if (!strcmp(key, "AnaglyphWhiteCyan")) g_cfg.anaglyph_white_cyan = fv;
-		else if (!strcmp(key, "AnaglyphMapDepth")) g_cfg.anaglyph_map_depth = fv;
 		else if (!strcmp(key, "AnaglyphMapLineWidth")) g_cfg.anaglyph_map_line_width = fv;
 	}
 	fclose(f);
+	if (old_map_depth > 0)	/* the same parallax on the new scale */
+		g_cfg.anaglyph_map_depth = int(std::lround(5 + std::log2(old_map_depth * parallax_of(g_cfg.anaglyph_separation) / 0.0143f) / 0.2644f));
 }
 
 void init()
@@ -317,35 +356,40 @@ void d2ds_set_layout(const int layout)
 	LOG("screen layout %d", layout);
 }
 
-/* d2ds.cfg Anaglyph and AnaglyphDepth, set from Options > Graphics (patch 0019) */
+/* d2ds.cfg Anaglyph*, set from Options > Graphics (patch 0019) */
 bool d2ds_anaglyph()
 {
 	load_settings();
 	return g_cfg.anaglyph;
 }
 
-int d2ds_anaglyph_depth()
-{
-	load_settings();
-	return g_cfg.anaglyph_depth < 1 ? 1 : g_cfg.anaglyph_depth > 10 ? 10 : g_cfg.anaglyph_depth;
-}
-
-/* Parallax at infinity, as a fraction of the view's width (both eyes
- * together). Depth 5 is 0.0143, four times the reference preset of the
- * Stereo Lab (eye separation 0.05, convergence 6.75, focal length 1.55 at
- * 16:10: 0.0036), which looked flat in the game; each step is 1.2 times the
- * last, depth 10 is 2.5 times depth 5, depth 1 about half of it. */
+/* The ship's view (patch 0019): parallax at infinity for the separation
+ * level, at the convergence of level 5 (19 units). */
 float d2ds_anaglyph_parallax()
 {
-	return 0.0143f * std::exp2((d2ds_anaglyph_depth() - 5) * 0.2644f);
+	load_settings();
+	return parallax_of(g_cfg.anaglyph_separation);
 }
 
-/* The same for the maps (patch 0020): AnaglyphMapDepth times the view's. */
+/* The distance of zero parallax in the ship's view, in game units: 19 at
+ * level 5, each step 1.19 times the last (9.5 at 1, 45 at 10). */
+float d2ds_anaglyph_convergence()
+{
+	load_settings();
+	return 19 * std::exp2((clamp_level(g_cfg.anaglyph_convergence) - 5) * 0.25f);
+}
+
+/* The maps (patch 0020): parallax at infinity of AnaglyphMapDepth. */
 float d2ds_anaglyph_map_parallax()
 {
 	load_settings();
-	const float k{g_cfg.anaglyph_map_depth};
-	return d2ds_anaglyph_parallax() * (k < 0 ? 0 : k > 2 ? 2 : k);
+	return parallax_of(g_cfg.anaglyph_map_depth);
+}
+
+bool d2ds_anaglyph_swap_eyes()
+{
+	load_settings();
+	return g_cfg.anaglyph_swap_eyes;
 }
 
 /* AnaglyphMapLineWidth, pixels */
@@ -370,15 +414,76 @@ void d2ds_anaglyph_params(float *exposure, float *saturation, float *red_gain, f
 	*white_cyan = c(g_cfg.anaglyph_white_cyan, 0.05f, 1);
 }
 
-void d2ds_set_anaglyph(const bool on, const int depth)
+/* Options > Graphics (patch 0019): the anaglyph's menu items as slider
+ * positions (from 0): on, separation, convergence, map depth, brightness,
+ * colour, white limit, swap eyes. */
+namespace {
+
+enum { A_ON, A_SEPARATION, A_CONVERGENCE, A_MAP_DEPTH, A_BRIGHTNESS, A_COLOUR, A_WHITE, A_SWAP, A_COUNT };
+constexpr float white_red_ref{0.31f}, white_cyan_ref{0.43f};
+
+int brightness_pos(const float exposure)	/* 0.80-2.00 in steps of 0.05 */
+{
+	const int p = int(std::lround((exposure - 0.80f) / 0.05f));
+	return p < 0 ? 0 : p > 24 ? 24 : p;
+}
+
+int colour_pos(const float saturation)	/* 0-100% in steps of 10 */
+{
+	const int p = int(std::lround(saturation * 10));
+	return p < 0 ? 0 : p > 10 ? 10 : p;
+}
+
+int white_pos(const float white_red)	/* 50-200% of the reference in steps of 10 */
+{
+	const int p = int(std::lround((white_red / white_red_ref * 100 - 50) / 10));
+	return p < 0 ? 0 : p > 15 ? 15 : p;
+}
+
+}
+
+void d2ds_anaglyph_menu_get(int *v)
 {
 	load_settings();
-	if (g_cfg.anaglyph == on && g_cfg.anaglyph_depth == depth)
+	v[A_ON] = g_cfg.anaglyph != 0;
+	v[A_SEPARATION] = clamp_level(g_cfg.anaglyph_separation) - 1;
+	v[A_CONVERGENCE] = clamp_level(g_cfg.anaglyph_convergence) - 1;
+	v[A_MAP_DEPTH] = clamp_level(g_cfg.anaglyph_map_depth) - 1;
+	v[A_BRIGHTNESS] = brightness_pos(g_cfg.anaglyph_exposure);
+	v[A_COLOUR] = colour_pos(g_cfg.anaglyph_saturation);
+	v[A_WHITE] = white_pos(g_cfg.anaglyph_white_red);
+	v[A_SWAP] = g_cfg.anaglyph_swap_eyes != 0;
+}
+
+/* Takes the menu's values; a colour value changes only when its own slider
+ * moved, so values set in d2ds.cfg between the steps stay. */
+void d2ds_anaglyph_menu_set(const int *v)
+{
+	int old[A_COUNT];
+	d2ds_anaglyph_menu_get(old);
+	bool changed = false;
+	for (int i = 0; i < A_COUNT; i++)
+		changed |= old[i] != v[i];
+	if (!changed)
 		return;
-	g_cfg.anaglyph = on;
-	g_cfg.anaglyph_depth = depth;
+	g_cfg.anaglyph = v[A_ON] != 0;
+	g_cfg.anaglyph_separation = v[A_SEPARATION] + 1;
+	g_cfg.anaglyph_convergence = v[A_CONVERGENCE] + 1;
+	g_cfg.anaglyph_map_depth = v[A_MAP_DEPTH] + 1;
+	g_cfg.anaglyph_swap_eyes = v[A_SWAP] != 0;
+	if (v[A_BRIGHTNESS] != old[A_BRIGHTNESS])
+		g_cfg.anaglyph_exposure = 0.80f + 0.05f * v[A_BRIGHTNESS];
+	if (v[A_COLOUR] != old[A_COLOUR])
+		g_cfg.anaglyph_saturation = 0.1f * v[A_COLOUR];
+	if (v[A_WHITE] != old[A_WHITE]) {
+		const float k = (50 + 10 * v[A_WHITE]) / 100.0f;
+		g_cfg.anaglyph_white_red = white_red_ref * k;
+		g_cfg.anaglyph_white_cyan = white_cyan_ref * k;
+	}
 	save_settings();
-	LOG("anaglyph %d depth %d", on, depth);
+	LOG("anaglyph %d separation %d convergence %d map %d swap %d exposure %.2f saturation %.2f white %.2f/%.2f",
+	    g_cfg.anaglyph, g_cfg.anaglyph_separation, g_cfg.anaglyph_convergence, g_cfg.anaglyph_map_depth, g_cfg.anaglyph_swap_eyes,
+	    g_cfg.anaglyph_exposure, g_cfg.anaglyph_saturation, g_cfg.anaglyph_white_red, g_cfg.anaglyph_white_cyan);
 }
 
 /* Controls menu (patch 0013). Changes apply at once and are saved to d2ds.cfg. */

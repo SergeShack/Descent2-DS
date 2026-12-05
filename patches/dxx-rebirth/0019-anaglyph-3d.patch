@@ -23,10 +23,10 @@ index d86f5ae..890006b 100644
  #endif
  #endif
 diff --git a/similar/main/gamerend.cpp b/similar/main/gamerend.cpp
-index d593502..89b6b76 100644
+index d593502..6af75e7 100644
 --- a/similar/main/gamerend.cpp
 +++ b/similar/main/gamerend.cpp
-@@ -65,6 +65,17 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+@@ -65,6 +65,18 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
  #include "ogl_init.h"
  #endif
  
@@ -35,6 +35,7 @@ index d593502..89b6b76 100644
 + * render.cpp */
 +bool d2ds_anaglyph();
 +float d2ds_anaglyph_parallax();
++float d2ds_anaglyph_convergence();
 +extern float d2ds_anaglyph_image_shift, d2ds_anaglyph_projection_x;
 +/* anaglyph.cpp: the eye buffers */
 +bool d2ds_stereo_eye(int eye, int x, int y, int w, int h);
@@ -44,7 +45,7 @@ index d593502..89b6b76 100644
  namespace dcx {
  int netplayerinfo_on;
  cockpit_mode_t last_drawn_cockpit = cockpit_mode_t{UINT8_MAX};
-@@ -775,6 +786,51 @@ static void show_one_extra_view(grs_canvas &canvas, const gauge_inset_window_vie
+@@ -775,6 +787,51 @@ static void show_one_extra_view(grs_canvas &canvas, const gauge_inset_window_vie
  uint8_t BigWindowSwitch;
  #endif
  
@@ -69,14 +70,14 @@ index d593502..89b6b76 100644
 +	const bool rear{Rear_view && Viewer == ConsoleObject};
 +	if (d2ds_anaglyph() && d2ds_stereo_eye(rear, x, y, w, h))
 +	{
-+		/* Each eye's image is shifted by half the parallax at infinity
-+		 * (in normalized coordinates: a fraction of the width per eye);
-+		 * the eyes are as far apart as puts the plane of zero parallax
-+		 * 19 units ahead, about one segment, as the reference preset's
-+		 * convergence of 6.75 in a tunnel 7.2 wide. */
-+		constexpr float convergence{19};
-+		const float image_shift{d2ds_anaglyph_parallax()};
-+		const float eye_units{image_shift * convergence / d2ds_anaglyph_projection_x};
++		/* The eyes are as far apart as gives the separation's parallax at
++		 * infinity (in normalized coordinates: a fraction of the width per
++		 * eye) with the plane of zero parallax 19 units ahead, about one
++		 * segment, as the reference preset's convergence of 6.75 in a
++		 * tunnel 7.2 wide. Each eye's image is shifted so that the plane
++		 * of zero parallax is at the convergence distance instead. */
++		const float eye_units{d2ds_anaglyph_parallax() * 19 / d2ds_anaglyph_projection_x};
++		const float image_shift{eye_units * d2ds_anaglyph_projection_x / d2ds_anaglyph_convergence()};
 +		const fix eye_width{static_cast<fix>(eye_units * F1_0)};
 +		d2ds_anaglyph_image_shift = rear ? -image_shift : image_shift;
 +		render_frame(canvas, -eye_width, window);
@@ -96,7 +97,7 @@ index d593502..89b6b76 100644
  //render a frame for the game
  void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_info &Controls)
  {
-@@ -813,7 +869,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
+@@ -813,7 +870,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
  		else
  #endif
  		{
@@ -105,7 +106,7 @@ index d593502..89b6b76 100644
  		}
  
  		wake_up_rendered_objects(*Viewer, window);
-@@ -855,7 +911,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
+@@ -855,7 +912,7 @@ void game_render_frame_mono(const d_robot_info_array &Robot_info, const control_
  		else
  #endif
  		{
@@ -115,23 +116,29 @@ index d593502..89b6b76 100644
  	}
  	}
 diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
-index d908655..20e1b3c 100644
+index d908655..6270ae4 100644
 --- a/similar/main/menu.cpp
 +++ b/similar/main/menu.cpp
-@@ -113,6 +113,12 @@ void d2ds_stick_set_invert_pitch(bool invert);
+@@ -113,6 +113,18 @@ void d2ds_stick_set_invert_pitch(bool invert);
  int d2ds_layout();
  void d2ds_set_layout(int layout);
  #endif
 +#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
-+/* Descent2-DS red/cyan anaglyph 3D (gyro.cpp, d2ds.cfg): on/off and depth 1-10. */
-+bool d2ds_anaglyph();
-+int d2ds_anaglyph_depth();
-+void d2ds_set_anaglyph(bool on, int depth);
++/* Descent2-DS red/cyan anaglyph 3D (gyro.cpp, d2ds.cfg): the menu items'
++ * values, in the order of the items. */
++void d2ds_anaglyph_menu_get(int *v);
++void d2ds_anaglyph_menu_set(const int *v);
++static int d2ds_anaglyph_value(const int i)
++{
++	int v[8];
++	d2ds_anaglyph_menu_get(v);
++	return v[i];
++}
 +#endif
  #ifdef __ANDROID__
  /* Descent2-DS (android_main.cpp): opens the app's game data screen. */
  void d2ds_open_data_folder();
-@@ -2156,10 +2162,19 @@ void hud_config()
+@@ -2156,10 +2168,25 @@ void hud_config()
  #if DXX_USE_SECOND_SCREEN
  #define D2DS_LAYOUT_GRAPHICS_MENU(VERB)	\
  	DXX_MENUITEM(VERB, CHECK, "Cockpit on top screen", opt_gr_d2ds_cockpit_top, d2ds_layout() == 1)	\
@@ -142,8 +149,14 @@ index d908655..20e1b3c 100644
  #endif
 +#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
 +#define D2DS_ANAGLYPH_GRAPHICS_MENU(VERB)	\
-+	DXX_MENUITEM(VERB, CHECK, "Anaglyph 3D (red/cyan)", opt_gr_d2ds_anaglyph, d2ds_anaglyph())	\
-+	DXX_MENUITEM(VERB, SLIDER, "Anaglyph 3D depth", opt_gr_d2ds_anaglyph_depth, d2ds_anaglyph_depth() - 1, 0, 9)	\
++	DXX_MENUITEM(VERB, CHECK, "Anaglyph 3D (red/cyan)", opt_gr_d2ds_anaglyph, d2ds_anaglyph_value(0))	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph eye separation", opt_gr_d2ds_anaglyph_separation, d2ds_anaglyph_value(1), 0, 9)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph convergence", opt_gr_d2ds_anaglyph_convergence, d2ds_anaglyph_value(2), 0, 9)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph map depth", opt_gr_d2ds_anaglyph_map_depth, d2ds_anaglyph_value(3), 0, 9)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph brightness", opt_gr_d2ds_anaglyph_brightness, d2ds_anaglyph_value(4), 0, 24)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph color", opt_gr_d2ds_anaglyph_colour, d2ds_anaglyph_value(5), 0, 10)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph white limit", opt_gr_d2ds_anaglyph_white, d2ds_anaglyph_value(6), 0, 15)	\
++	DXX_MENUITEM(VERB, CHECK, "Anaglyph swap eyes", opt_gr_d2ds_anaglyph_swap, d2ds_anaglyph_value(7))	\
 +
 +#else
 +#define D2DS_ANAGLYPH_GRAPHICS_MENU(VERB)
@@ -151,15 +164,21 @@ index d908655..20e1b3c 100644
  
  struct graphics_config_menu_items
  {
-@@ -2235,6 +2250,11 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
+@@ -2235,6 +2262,17 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
  				m[opt_filter_anisotropy].value = 0;
  				window_create<passive_messagebox>(menu_title{TXT_ERROR}, menu_subtitle{"Anisotropic Filtering not\nsupported by your hardware/driver."}, TXT_OK, grd_curscreen->sc_canvas);
  			}
 +#endif
 +#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
 +			/* Descent2-DS: anaglyph 3D applies at once (the next frame) and is saved. */
-+			else if (citem == opt_gr_d2ds_anaglyph || citem == opt_gr_d2ds_anaglyph_depth)
-+				d2ds_set_anaglyph(m[opt_gr_d2ds_anaglyph].value, m[opt_gr_d2ds_anaglyph_depth].value + 1);
++			else if (citem >= opt_gr_d2ds_anaglyph && citem <= opt_gr_d2ds_anaglyph_swap)
++			{
++				const int v[8]{m[opt_gr_d2ds_anaglyph].value, m[opt_gr_d2ds_anaglyph_separation].value,
++					m[opt_gr_d2ds_anaglyph_convergence].value, m[opt_gr_d2ds_anaglyph_map_depth].value,
++					m[opt_gr_d2ds_anaglyph_brightness].value, m[opt_gr_d2ds_anaglyph_colour].value,
++					m[opt_gr_d2ds_anaglyph_white].value, m[opt_gr_d2ds_anaglyph_swap].value};
++				d2ds_anaglyph_menu_set(v);
++			}
  #endif
  			break;
  		}

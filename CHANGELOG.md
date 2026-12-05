@@ -5,23 +5,29 @@
 ### Features
 
 - Optional red/cyan anaglyph 3D on both screens: Options > Graphics >
-  *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10,
-  3 by default) for the eye separation; each step is about 1.2 times the
-  last. It covers the view on the top screen, the map on the bottom screen
-  and the full-screen automap. The colours are mixed with the Dubois
-  red/cyan matrix and a "white comfort" limit per lens, which keeps reds and
-  whites from flickering between the eyes. The cockpit, HUD and menus on the
-  top screen are flat (the same for both eyes) and go through the same
-  colours; the status bar and buttons on the bottom screen keep their own.
-  It switches at once and is saved in `d2ds.cfg`.
-- In 3D the maps converge on the ship at half the view's depth, and their
-  lines are 4 pixels wide instead of 2, which keeps thin lines from breaking
-  up in the two colours.
-- The anaglyph can be tuned in `d2ds.cfg` (read at start; defaults in
-  brackets): `AnaglyphMapDepth` (0.50), `AnaglyphMapLineWidth` (4.0),
-  `AnaglyphExposure` (1.30), `AnaglyphSaturation` (1.00), `AnaglyphRedGain`
-  (1.15), `AnaglyphCyanGain` (1.40), `AnaglyphShoulder` (0.25),
-  `AnaglyphWhiteRed` (0.31), `AnaglyphWhiteCyan` (0.43).
+  *Anaglyph 3D (red/cyan)*, off by default. It covers the view on the top
+  screen, the map on the bottom screen and the full-screen automap. The
+  colours are mixed with the Dubois red/cyan matrix and a "white comfort"
+  limit per lens, which keeps reds and whites from flickering between the
+  eyes. The cockpit, HUD and menus on the top screen are flat (the same for
+  both eyes) and go through the same colours; the status bar and buttons on
+  the bottom screen keep their own.
+- Its settings in Options > Graphics apply at once and are saved in
+  `d2ds.cfg`: *Anaglyph eye separation* (1-10, 3 by default, each step about
+  1.2 times the last), *Anaglyph convergence* (the distance where the view
+  is flat, 1-10, 5 by default, about one segment ahead), *Anaglyph map
+  depth* (1-10, 2 by default, on the scale of the eye separation; the maps
+  converge on the ship), *Anaglyph brightness* (0.80-2.00, 1.30 by
+  default), *Anaglyph color* (0-100%), *Anaglyph white limit* (50-200%,
+  scales both lenses' limits) and *Anaglyph swap eyes* (red lens on the
+  right eye).
+- In 3D the maps' lines are 4 pixels wide instead of 2, which keeps thin
+  lines from breaking up in the two colours.
+- `d2ds.cfg` also has the values the menu does not show (read at start;
+  defaults in brackets): `AnaglyphMapLineWidth` (4.0), `AnaglyphRedGain`
+  (1.15), `AnaglyphCyanGain` (1.40), `AnaglyphShoulder` (0.25), and the
+  white limits per lens, `AnaglyphWhiteRed` (0.31) and `AnaglyphWhiteCyan`
+  (0.43).
 - The bottom screen is redrawn at 60 instead of 30 frames per second, once per
   top frame. Measured on the Duo Lite, the top screen stays at 60 in every
   mode, with the GPU under 50% busy.

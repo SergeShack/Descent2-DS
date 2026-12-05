@@ -119,12 +119,12 @@ once and is remembered:
 
 Options > Graphics > *Anaglyph 3D (red/cyan)* (off by default) draws the view
 on the top screen and the map for red/cyan glasses, red lens on the left eye,
-with Dubois colours and a white limit per lens against flicker;
-*Anaglyph 3D depth* sets how strong the effect is; the map is at half of it,
-with wider lines. The
-cockpit, HUD and menus are flat, in the same colours; the status bar and
-buttons keep their own. Both switch at once and are remembered; the colour
-values are `Anaglyph*` keys in `d2ds.cfg`.
+with Dubois colours and a white limit per lens against flicker. The cockpit,
+HUD and menus are flat, in the same colours; the status bar and buttons keep
+their own. The items below it set the eye separation, the convergence (the
+distance where the view is flat), the maps' depth, brightness, color, white
+limit and swapped eyes. Everything switches at once and is remembered in
+`d2ds.cfg`, which also has the finer `Anaglyph*` values.
 
 The map on the bottom screen follows the ship. One finger drags to orbit it,
 two fingers pinch to zoom and drag to pan, a double tap resets the view.

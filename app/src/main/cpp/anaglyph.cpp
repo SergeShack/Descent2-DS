@@ -47,6 +47,7 @@
 /* d2ds.cfg (gyro.cpp) */
 bool d2ds_anaglyph();
 void d2ds_anaglyph_params(float *exposure, float *saturation, float *red_gain, float *cyan_gain, float *shoulder, float *white_red, float *white_cyan);
+bool d2ds_anaglyph_swap_eyes();
 
 namespace {
 
@@ -237,17 +238,18 @@ GLuint shader(GLenum type, const char *src)
 	return s;
 }
 
-/* In the composite context. */
-bool init_es3()
+/* In the composite context: the program, with the saturation step only when
+ * the saturation is below 1 (at 1 it leaves the colours alone). Built again
+ * when the menu moves the saturation across 1. */
+bool g_saturation_step;
+bool build_program(const bool saturation_step)
 {
-	if (g_es3_ready)
-		return true;
+	if (g_prog)
+		glDeleteProgram(g_prog);
+	g_saturation_step = saturation_step;
 	g_prog = glCreateProgram();
 	glAttachShader(g_prog, shader(GL_VERTEX_SHADER, vs_src));
-	/* saturation 1 (the reference) leaves the colours alone: not computed */
-	float exposure, saturation, red_gain, cyan_gain, shoulder, white_red, white_cyan;
-	d2ds_anaglyph_params(&exposure, &saturation, &red_gain, &cyan_gain, &shoulder, &white_red, &white_cyan);
-	const std::string fs = std::string(saturation < 0.999f ? "#define SATURATION\n" : "") + fs_src;
+	const std::string fs = std::string(saturation_step ? "#define SATURATION\n" : "") + fs_src;
 	glAttachShader(g_prog, shader(GL_FRAGMENT_SHADER, fs.c_str()));
 	glBindAttribLocation(g_prog, 0, "a");
 	glLinkProgram(g_prog);
@@ -270,6 +272,18 @@ bool init_es3()
 	u_knee = glGetUniformLocation(g_prog, "knee");
 	u_size = glGetUniformLocation(g_prog, "size");
 	u_shoulder = glGetUniformLocation(g_prog, "shoulder");
+	return true;
+}
+
+/* In the composite context. */
+bool init_es3()
+{
+	if (g_es3_ready)
+		return true;
+	float exposure, saturation, red_gain, cyan_gain, shoulder, white_red, white_cyan;
+	d2ds_anaglyph_params(&exposure, &saturation, &red_gain, &cyan_gain, &shoulder, &white_red, &white_cyan);
+	if (!build_program(saturation < 0.999f))
+		return false;
 	static const GLfloat quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
 	glGenBuffers(1, &g_vbo);
 	glBindBuffer(GL_ARRAY_BUFFER, g_vbo);
@@ -448,8 +462,11 @@ bool d2ds_stereo_begin(const int which, const int w, const int h)
 	return true;
 }
 
-bool d2ds_stereo_eye(const int eye, const int x, const int y, const int w, const int h)
+bool d2ds_stereo_eye(int eye, const int x, const int y, const int w, const int h)
 {
+	/* Swap eyes (Options > Graphics): each eye's view into the other's buffer */
+	if (d2ds_anaglyph_swap_eyes())
+		eye = !eye;
 	if (g_cur < 0 || eye < 0 || eye > 1 || w <= 0 || h <= 0)
 		return false;
 	target &t = g_t[g_cur];
@@ -532,6 +549,8 @@ bool composite(target &t, const EGLSurface surf, const bool whole, const bool sw
 			}
 		float exposure, saturation, red_gain, cyan_gain, shoulder, white_red, white_cyan;
 		d2ds_anaglyph_params(&exposure, &saturation, &red_gain, &cyan_gain, &shoulder, &white_red, &white_cyan);
+		if ((saturation < 0.999f) != g_saturation_step)
+			build_program(saturation < 0.999f);
 		glUseProgram(g_prog);
 		glUniform1f(u_stereo, t.stereo ? 1.0f : 0.0f);
 		glUniform1f(u_flat, whole ? 1.0f : 0.0f);
