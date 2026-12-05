@@ -8,14 +8,16 @@
   *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10)
   for the eye separation. It covers the view on the top screen, the map on the
   bottom screen and the full-screen automap; the map converges on the ship,
-  with the depth scaled to its camera distance. The colours are mixed with the
+  at half the view's depth (`AnaglyphMapDepth`, 0.50) and with its lines
+  4 pixels wide instead of 2 (`AnaglyphMapLineWidth`), which keeps thin
+  lines from breaking up in the two colours. The colours are mixed with the
   Dubois red/cyan matrix and a "white comfort" limit per lens, which keeps
   reds and whites from flickering between the eyes. The cockpit, HUD and menus
   on the top screen are flat (the same for both eyes) and go through the same
   colours; the status bar and buttons on the bottom screen keep their own.
-  Depth 5 is the reference separation and each step is about 1.6 times the
-  last. It switches at once and is saved in `d2ds.cfg` (`Anaglyph`,
-  `AnaglyphDepth`); the colour values are there too and read at start:
+  Each depth step is about 1.2 times the last; 10 is 2.5 times 5. It
+  switches at once and is saved in `d2ds.cfg` (`Anaglyph`, `AnaglyphDepth`);
+  the colour values are there too and read at start:
   `AnaglyphExposure` (1.30), `AnaglyphSaturation` (1.00), `AnaglyphRedGain`
   (1.15), `AnaglyphCyanGain` (1.40), `AnaglyphShoulder` (0.25),
   `AnaglyphWhiteRed` (0.31), `AnaglyphWhiteCyan` (0.43).
@@ -23,7 +25,8 @@
   top frame. Measured on the Duo Lite, the top screen stays at 60 in every mode,
   the GPU under 50% busy, at the same temperatures as before. With the
   anaglyph on, the GPU is 80-90% busy; the top screen stays at 60, the bottom
-  screen can drop to 30 while turning in the full-screen automap.
+  screen drops to 30-45 at times while turning (it is drawn after the top
+  one and misses its refresh).
 
 ## 1.1.0
 
