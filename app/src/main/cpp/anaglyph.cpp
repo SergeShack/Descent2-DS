@@ -486,6 +486,20 @@ void d2ds_stereo_eyes_done(const int x, const int y, const int w, const int h)
 	}
 }
 
+float d2ds_stereo_line_width(const float w)
+{
+	GLfloat old{1}, range[2]{1, 1};
+	glGetFloatv(GL_LINE_WIDTH, &old);
+	glGetFloatv(GL_ALIASED_LINE_WIDTH_RANGE, range);
+	static bool logged;
+	if (!logged) {
+		logged = true;
+		LOG("anaglyph: line widths %.1f-%.1f, map lines %.1f", range[0], range[1], w);
+	}
+	glLineWidth(std::min(std::max(w, range[0]), range[1]));
+	return old;
+}
+
 namespace {
 
 /* From the ES1 context with surf current: draws the eye buffers of t onto

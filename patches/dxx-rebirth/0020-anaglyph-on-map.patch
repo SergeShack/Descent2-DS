@@ -1,15 +1,17 @@
 diff --git a/similar/main/automap.cpp b/similar/main/automap.cpp
-index 13b60f2..3871811 100644
+index 13b60f2..5047e53 100644
 --- a/similar/main/automap.cpp
 +++ b/similar/main/automap.cpp
-@@ -33,6 +33,14 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+@@ -33,6 +33,16 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
  #include "ogl_init.h"
  #endif
  
 +#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
 +/* Descent2-DS anaglyph 3D (gyro.cpp, d2ds.cfg; anaglyph.cpp: eye buffers) */
 +bool d2ds_anaglyph();
-+float d2ds_anaglyph_parallax();
++float d2ds_anaglyph_map_parallax();
++float d2ds_anaglyph_map_line_width();
++float d2ds_stereo_line_width(float w);
 +bool d2ds_stereo_eye(int eye, int x, int y, int w, int h);
 +void d2ds_stereo_eyes_done(int x, int y, int w, int h);
 +#endif
@@ -17,7 +19,7 @@ index 13b60f2..3871811 100644
  #include "dxxerror.h"
  #include "3d.h"
  #include "inferno.h"
-@@ -952,6 +960,44 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
+@@ -952,6 +962,48 @@ static void draw_automap_core(fvcobjptr &vcobjptr, automap_data &am, grs_canvas
  	g3_end_frame();
  }
  
@@ -26,9 +28,11 @@ index 13b60f2..3871811 100644
 + * its eye buffer (anaglyph.cpp). The map's camera looks at a point
 + * am.viewDist ahead (the ship, or the free-flight target), tens to hundreds
 + * of units away; each eye turns towards that point, so it is the plane of
-+ * zero parallax, and the eyes are as far apart as gives the same parallax at
-+ * infinity as the ship's view. Each pass of draw_automap_core() starts a 3D
-+ * frame, which clears the depth buffer. */
++ * zero parallax, and the eyes are as far apart as gives the parallax at
++ * infinity of d2ds_anaglyph_map_parallax(), a part of the ship view's. The
++ * lines are drawn wider (d2ds.cfg AnaglyphMapLineWidth): one pixel wide, they
++ * break up in the colours of the two eyes. Each pass of draw_automap_core()
++ * starts a 3D frame, which clears the depth buffer. */
 +static void draw_automap_3d(fvcobjptr &vcobjptr, automap_data &am, grs_canvas &canvas)
 +{
 +#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
@@ -41,7 +45,8 @@ index 13b60f2..3871811 100644
 +		const auto target{vm_vec_scale_add(center, view.fvec, am.viewDist)};
 +		/* toed-in eyes: parallax at infinity (per eye, normalized) is
 +		 * about eye_width / viewDist for a projection scale near 1 */
-+		const fix eye_width{static_cast<fix>(am.viewDist * d2ds_anaglyph_parallax())};
++		const fix eye_width{static_cast<fix>(am.viewDist * d2ds_anaglyph_map_parallax())};
++		const float line_width{d2ds_stereo_line_width(d2ds_anaglyph_map_line_width())};
 +		for (const int side : {-1, 1})
 +		{
 +			if (side > 0)
@@ -51,6 +56,7 @@ index 13b60f2..3871811 100644
 +			draw_automap_core(vcobjptr, am, canvas, 0);
 +		}
 +		d2ds_stereo_eyes_done(x, y, w, h);
++		d2ds_stereo_line_width(line_width);
 +		am.view_position = center;
 +		am.viewMatrix = view;
 +		return;
@@ -62,7 +68,7 @@ index 13b60f2..3871811 100644
  static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
  {
  #if DXX_USE_STEREOSCOPIC_RENDER
-@@ -1040,7 +1086,10 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
+@@ -1040,7 +1092,10 @@ static void draw_automap(fvcobjptr &vcobjptr, automap &am, fix eye = 0)
  		am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
  
  	am.view_position.x += eye;	// stereo viewpoint offset
@@ -74,7 +80,7 @@ index 13b60f2..3871811 100644
  
  	SCREEN_SIZE_STEREO;
  	name_frame(canvas, am, dx, dy);
-@@ -1943,7 +1992,7 @@ void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const
+@@ -1943,7 +1998,7 @@ void d2ds_live_automap_draw(grs_canvas &canvas, const vms_angvec &angles, const
  	vm_matrix_x_matrix(am.viewMatrix, plrobj.orient, tempm);
  	am.viewDist = view_dist;
  	am.view_position = vm_vec_scale_add(am.view_target, am.viewMatrix.fvec, -am.viewDist);
