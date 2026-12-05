@@ -1,33 +1,35 @@
 # Changelog
 
-## Unreleased
+## 1.2.0
 
 ### Features
 
 - Optional red/cyan anaglyph 3D on both screens: Options > Graphics >
   *Anaglyph 3D (red/cyan)*, off by default, with *Anaglyph 3D depth* (1-10,
-  3 by default) for the eye separation. It covers the view on the top
-  screen, the map on the bottom screen and the full-screen automap; the map
-  converges on the ship, at half the view's depth (`AnaglyphMapDepth`, 0.50)
-  and with its lines 4 pixels wide instead of 2 (`AnaglyphMapLineWidth`),
-  which keeps thin
-  lines from breaking up in the two colours. The colours are mixed with the
-  Dubois red/cyan matrix and a "white comfort" limit per lens, which keeps
-  reds and whites from flickering between the eyes. The cockpit, HUD and menus
-  on the top screen are flat (the same for both eyes) and go through the same
+  3 by default) for the eye separation; each step is about 1.2 times the
+  last. It covers the view on the top screen, the map on the bottom screen
+  and the full-screen automap. The colours are mixed with the Dubois
+  red/cyan matrix and a "white comfort" limit per lens, which keeps reds and
+  whites from flickering between the eyes. The cockpit, HUD and menus on the
+  top screen are flat (the same for both eyes) and go through the same
   colours; the status bar and buttons on the bottom screen keep their own.
-  Each depth step is about 1.2 times the last; 10 is 2.5 times 5. It
-  switches at once and is saved in `d2ds.cfg` (`Anaglyph`, `AnaglyphDepth`);
-  the colour values are there too and read at start:
+  It switches at once and is saved in `d2ds.cfg`.
+- In 3D the maps converge on the ship at half the view's depth, and their
+  lines are 4 pixels wide instead of 2, which keeps thin lines from breaking
+  up in the two colours.
+- The anaglyph can be tuned in `d2ds.cfg` (read at start; defaults in
+  brackets): `AnaglyphMapDepth` (0.50), `AnaglyphMapLineWidth` (4.0),
   `AnaglyphExposure` (1.30), `AnaglyphSaturation` (1.00), `AnaglyphRedGain`
   (1.15), `AnaglyphCyanGain` (1.40), `AnaglyphShoulder` (0.25),
   `AnaglyphWhiteRed` (0.31), `AnaglyphWhiteCyan` (0.43).
 - The bottom screen is redrawn at 60 instead of 30 frames per second, once per
-  top frame. Measured on the Duo Lite, the top screen stays at 60 in every mode,
-  the GPU under 50% busy, at the same temperatures as before. With the
-  anaglyph on, the GPU is 80-90% busy; the top screen stays at 60, the bottom
-  screen drops to 30-45 at times while turning (it is drawn after the top
-  one and misses its refresh).
+  top frame. Measured on the Duo Lite, the top screen stays at 60 in every
+  mode, with the GPU under 50% busy.
+
+### Notes
+
+- With the anaglyph on, the GPU is 80-90% busy. The top screen stays at 60
+  frames per second; the bottom screen drops to 30-45 at times while turning.
 
 ## 1.1.0
 
