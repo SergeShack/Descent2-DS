@@ -9,15 +9,18 @@
   screen, the map on the bottom screen and the full-screen automap. The
   colours are mixed with the Dubois red/cyan matrix and a "white comfort"
   limit per lens, which keeps reds and whites from flickering between the
-  eyes. The cockpit, HUD and menus on the top screen are flat (the same for
-  both eyes) and go through the same colours; the status bar and buttons on
-  the bottom screen keep their own.
+  eyes. The cockpit and HUD float a little in front of the screen, so that
+  walls close to the ship do not come out in front of them; menus are flat
+  (the same for both eyes), and while one is open the cockpit is too. All of
+  it goes through the same colours; the status bar and buttons on the
+  bottom screen keep their own.
 - Its settings in Options > Graphics apply at once and are saved in
   `d2ds.cfg`: *Anaglyph eye separation* (1-10, 3 by default, each step about
   1.2 times the last), *Anaglyph convergence* (the distance where the view
   is flat, 1-10, 4 by default, a little under one segment ahead), *Anaglyph map
   depth* (1-10, 2 by default, on the scale of the eye separation; the maps
-  converge on the ship), *Anaglyph brightness* (0.80-2.00, 1.25 by
+  converge on the ship), *Anaglyph cockpit depth* (0-10, 4 by default,
+  0 = in the plane of the screen), *Anaglyph brightness* (0.80-2.00, 1.25 by
   default), *Anaglyph color* (0-100%, 80% by default), *Anaglyph white
   limit* (50-200% of the reference preset, 110% by default, scales both
   lenses' limits) and *Anaglyph swap eyes* (red lens on the

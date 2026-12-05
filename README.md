@@ -119,10 +119,11 @@ once and is remembered:
 
 Options > Graphics > *Anaglyph 3D (red/cyan)* (off by default) draws the view
 on the top screen and the map for red/cyan glasses, red lens on the left eye,
-with Dubois colours and a white limit per lens against flicker. The cockpit,
-HUD and menus are flat, in the same colours; the status bar and buttons keep
-their own. The items below it set the eye separation, the convergence (the
-distance where the view is flat), the maps' depth, brightness, color, white
+with Dubois colours and a white limit per lens against flicker. The cockpit
+and HUD float a little in front of the screen and menus are flat, all in the
+same colours; the status bar and buttons keep their own. The items below it
+set the eye separation, the convergence (the distance where the view is
+flat), the maps' depth, the cockpit's depth, brightness, color, white
 limit and swapped eyes. Everything switches at once and is remembered in
 `d2ds.cfg`, which also has the finer `Anaglyph*` values.
 

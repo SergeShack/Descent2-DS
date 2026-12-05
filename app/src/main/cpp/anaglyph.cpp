@@ -17,8 +17,11 @@
  * Everything drawn after the 3D view is in R only; L is used where R's alpha
  * is below 1 inside the rectangle of the 3D view. Before the frame R's alpha
  * is set to 1, after the two eyes it is set to 0 in that rectangle, and the
- * cockpit, HUD, etc. write alpha 1 where they cover it, so they are flat
- * (the same picture for both eyes) and go through the same colour pipeline.
+ * cockpit, HUD, etc. write alpha 1 where they cover it, so they are the
+ * same picture for both eyes and go through the same colour pipeline. Each
+ * eye takes that layer shifted sideways by the cockpit depth (d2ds.cfg
+ * AnaglyphCockpitDepth), which puts it in front of the screen; in frames
+ * with a menu (d2ds_stereo_menu_frame()) it is not shifted.
  *
  * On the bottom screen only the map goes through the eye buffers: the status
  * bar and buttons are drawn to the window as usual, in their own colours, and
@@ -48,6 +51,7 @@
 bool d2ds_anaglyph();
 void d2ds_anaglyph_params(float *exposure, float *saturation, float *red_gain, float *cyan_gain, float *shoulder, float *white_red, float *white_cyan);
 bool d2ds_anaglyph_swap_eyes();
+float d2ds_anaglyph_cockpit_shift();
 
 namespace {
 
@@ -83,7 +87,31 @@ bool g_failed;	/* for this g_ctx1: no anaglyph */
 bool g_es3_ready;
 bool g_es3;	/* the composite context is OpenGL ES 3 */
 GLuint g_prog, g_vbo;
-GLint u_stereo, u_flat, u_rect, u_exposure, u_saturation, u_gain, u_cap, u_knee, u_shoulder, u_size;
+GLuint g_progs[2];	/* the variants of the program, see use_program() */
+
+/* The Dubois red/cyan matrices (rows: output red, green, blue; columns:
+ * input red, green, blue, linear light). */
+constexpr float dubois_left[3][3]{{0.4561f, 0.5005f, 0.1764f}, {-0.0401f, -0.0378f, -0.0158f}, {-0.0152f, -0.0206f, -0.0055f}};
+constexpr float dubois_right[3][3]{{-0.0435f, -0.0879f, -0.0016f}, {0.3785f, 0.7336f, -0.0185f}, {-0.0722f, -0.1130f, 1.2264f}};
+
+/* A Dubois matrix with the saturation before it folded in (saturation is
+ * linear: mix(luminance, colour, s)), column-major for glUniformMatrix3fv:
+ * the pass costs the same at any saturation. */
+struct mat3 { float m[9]; };
+mat3 dubois(const float (&d)[3][3], const float s)
+{
+	constexpr float lum[3]{0.2126f, 0.7152f, 0.0722f};
+	mat3 out;
+	for (int row = 0; row < 3; row++)
+		for (int col = 0; col < 3; col++) {
+			float v = 0;
+			for (int k = 0; k < 3; k++)
+				v += d[row][k] * ((1 - s) * lum[col] + (k == col ? s : 0));
+			out.m[col * 3 + row] = v;
+		}
+	return out;
+}
+GLint u_stereo, u_flat, u_shift, u_rect, u_exposure, u_dubois_l, u_dubois_r, u_gain, u_cap, u_knee, u_shoulder, u_size;
 bool g_logged_sync;
 
 struct target {
@@ -98,40 +126,48 @@ struct target {
 };
 target g_t[2];
 int g_cur = -1;	/* the target being drawn */
+bool g_menu_frame;	/* a menu is drawn this frame: the cockpit stays flat */
 
 const char *const vs_src =
 	"attribute vec2 a;\n"
 	"void main() { gl_Position = vec4(a, 0.0, 1.0); }\n";
 
 /* As the reference (Stereo Lab v5, Dubois White Comfort 2026-12-03), with
- * the flat layer (cockpit, HUD) taken from R for both eyes. */
+ * the flat layer (cockpit, HUD: R's alpha 1) taken from R for both eyes,
+ * each eye's copy shifted by shift pixels (the cockpit's depth: positive is
+ * in front of the screen). Where the right eye's shifted layer uncovers a
+ * part of the view that R's own layer hides, the left eye's view fills it:
+ * a strip as wide as the shift along the cockpit's inner edges, too narrow
+ * to see. At the screen's edges the layer repeats its edge pixels. */
 const char *const fs_src =
 	"precision mediump float;\n"
 	"uniform sampler2D L, R;\n"
-	"uniform float stereo, flat_layer, exposure, saturation, shoulder;\n"
+	"uniform float stereo, flat_layer, shift, exposure, shoulder;\n"
 	"uniform vec4 rect;\n"
 	"uniform vec3 gain, cap, knee;\n"
+	"uniform mat3 dubois_l, dubois_r;\n"
 	"uniform vec2 size;\n"
 	/* the sRGB curves as polynomials, close to the exact ones at 8 bits;
 	 * pow() makes this pass much slower on the Adreno 610 */
 	"vec3 lin(vec3 c) { return c * (c * (c * 0.305306011 + 0.682171111) + 0.012522878); }\n"
 	"vec3 srgb(vec3 c) { vec3 s1 = sqrt(c), s2 = sqrt(s1), s3 = sqrt(s2); return max(0.585122381 * s1 + 0.783140355 * s2 - 0.368262736 * s3, 0.0); }\n"
-	"#ifdef SATURATION\n"
-	"vec3 sat(vec3 c) { return mix(vec3(dot(c, vec3(0.2126, 0.7152, 0.0722))), c, saturation); }\n"
-	"#else\n"
-	"vec3 sat(vec3 c) { return c; }\n"
-	"#endif\n"
 	"void main() {\n"
 	"	vec2 p = gl_FragCoord.xy;\n"
 	"	vec2 uv = p / size;\n"
 	"	vec4 r = texture2D(R, uv);\n"
 	"	float inside = stereo * step(rect.x, p.x) * step(p.x, rect.z) * step(rect.y, p.y) * step(p.y, rect.w);\n"
-	"	vec3 l = mix(r.rgb, texture2D(L, uv).rgb, inside * (1.0 - r.a * flat_layer));\n"
-	"	vec3 a = sat(min(lin(l) * exposure, 1.0));\n"
-	"	vec3 b = sat(min(lin(r.rgb) * exposure, 1.0));\n"
-	"	vec3 c = vec3(dot(a, vec3(0.4561, 0.5005, 0.1764)) + dot(b, vec3(-0.0435, -0.0879, -0.0016)),\n"
-	"	              dot(a, vec3(-0.0401, -0.0378, -0.0158)) + dot(b, vec3(0.3785, 0.7336, -0.0185)),\n"
-	"	              dot(a, vec3(-0.0152, -0.0206, -0.0055)) + dot(b, vec3(-0.0722, -0.1130, 1.2264)));\n"
+	"	vec3 lv = texture2D(L, uv).rgb;\n"
+	"#ifdef COCKPIT_DEPTH\n"
+	"	vec4 ol = texture2D(R, (p - vec2(shift, 0.0)) / size);\n"
+	"	vec4 orr = texture2D(R, (p + vec2(shift, 0.0)) / size);\n"
+	"	float gap = inside * step(0.5, r.a * flat_layer) * (1.0 - step(0.5, orr.a * flat_layer));\n"
+	"	vec3 l = mix(mix(r.rgb, lv, inside), ol.rgb, ol.a * flat_layer);\n"
+	"	vec3 rr = mix(mix(r.rgb, lv, gap), orr.rgb, orr.a * flat_layer);\n"
+	"#else\n"
+	"	vec3 l = mix(r.rgb, lv, inside * (1.0 - r.a * flat_layer));\n"
+	"	vec3 rr = r.rgb;\n"
+	"#endif\n"
+	"	vec3 c = dubois_l * min(lin(l) * exposure, 1.0) + dubois_r * min(lin(rr) * exposure, 1.0);\n"
 	"	c = clamp(c, 0.0, 1.0);\n"
 	"	vec3 hard = min(c * gain, cap);\n"
 	"	vec3 soft = c * gain / (1.0 + knee * c);\n"
@@ -171,6 +207,8 @@ bool init()
 	g_ctx1 = ctx;
 	g_failed = true;
 	g_es3_ready = false;
+	for (auto &p : g_progs)
+		p = 0;	/* the composite context is made again below */
 	g_cur = -1;
 	g_dpy = eglGetCurrentDisplay();
 	if (ctx == EGL_NO_CONTEXT || g_dpy == EGL_NO_DISPLAY)
@@ -238,35 +276,41 @@ GLuint shader(GLenum type, const char *src)
 	return s;
 }
 
-/* In the composite context: the program, with the saturation step only when
- * the saturation is below 1 (at 1 it leaves the colours alone). Built again
- * when the menu moves the saturation across 1. */
-bool g_saturation_step;
-bool build_program(const bool saturation_step)
+/* In the composite context: the program, in variants without the steps
+ * that change nothing at their neutral values (cockpit depth
+ * 0), each built once when first used. The top and bottom screens use
+ * different ones within a frame. */
+bool use_program(const bool cockpit_step)
 {
-	if (g_prog)
-		glDeleteProgram(g_prog);
-	g_saturation_step = saturation_step;
-	g_prog = glCreateProgram();
-	glAttachShader(g_prog, shader(GL_VERTEX_SHADER, vs_src));
-	const std::string fs = std::string(saturation_step ? "#define SATURATION\n" : "") + fs_src;
-	glAttachShader(g_prog, shader(GL_FRAGMENT_SHADER, fs.c_str()));
-	glBindAttribLocation(g_prog, 0, "a");
-	glLinkProgram(g_prog);
-	GLint ok = 0;
-	glGetProgramiv(g_prog, GL_LINK_STATUS, &ok);
-	if (!ok) {
-		LOG("anaglyph: the composite program does not link");
-		return false;
+	GLuint &prog = g_progs[cockpit_step];
+	if (!prog) {
+		prog = glCreateProgram();
+		glAttachShader(prog, shader(GL_VERTEX_SHADER, vs_src));
+		const std::string fs = std::string(cockpit_step ? "#define COCKPIT_DEPTH\n" : "") + fs_src;
+		glAttachShader(prog, shader(GL_FRAGMENT_SHADER, fs.c_str()));
+		glBindAttribLocation(prog, 0, "a");
+		glLinkProgram(prog);
+		GLint ok = 0;
+		glGetProgramiv(prog, GL_LINK_STATUS, &ok);
+		if (!ok) {
+			LOG("anaglyph: the composite program does not link");
+			glDeleteProgram(prog);
+			prog = 0;
+			return false;
+		}
+		glUseProgram(prog);
+		glUniform1i(glGetUniformLocation(prog, "L"), 0);
+		glUniform1i(glGetUniformLocation(prog, "R"), 1);
 	}
+	g_prog = prog;
 	glUseProgram(g_prog);
-	glUniform1i(glGetUniformLocation(g_prog, "L"), 0);
-	glUniform1i(glGetUniformLocation(g_prog, "R"), 1);
 	u_stereo = glGetUniformLocation(g_prog, "stereo");
 	u_flat = glGetUniformLocation(g_prog, "flat_layer");
+	u_shift = glGetUniformLocation(g_prog, "shift");
 	u_rect = glGetUniformLocation(g_prog, "rect");
 	u_exposure = glGetUniformLocation(g_prog, "exposure");
-	u_saturation = glGetUniformLocation(g_prog, "saturation");
+	u_dubois_l = glGetUniformLocation(g_prog, "dubois_l");
+	u_dubois_r = glGetUniformLocation(g_prog, "dubois_r");
 	u_gain = glGetUniformLocation(g_prog, "gain");
 	u_cap = glGetUniformLocation(g_prog, "cap");
 	u_knee = glGetUniformLocation(g_prog, "knee");
@@ -280,9 +324,7 @@ bool init_es3()
 {
 	if (g_es3_ready)
 		return true;
-	float exposure, saturation, red_gain, cyan_gain, shoulder, white_red, white_cyan;
-	d2ds_anaglyph_params(&exposure, &saturation, &red_gain, &cyan_gain, &shoulder, &white_red, &white_cyan);
-	if (!build_program(saturation < 0.999f))
+	if (!use_program(false))
 		return false;
 	static const GLfloat quad[] = {-1, -1, 1, -1, -1, 1, 1, 1};
 	glGenBuffers(1, &g_vbo);
@@ -503,6 +545,11 @@ void d2ds_stereo_eyes_done(const int x, const int y, const int w, const int h)
 	}
 }
 
+void d2ds_stereo_menu_frame()
+{
+	g_menu_frame = true;
+}
+
 float d2ds_stereo_line_width(const float w)
 {
 	GLfloat old{1}, range[2]{1, 1};
@@ -549,14 +596,19 @@ bool composite(target &t, const EGLSurface surf, const bool whole, const bool sw
 			}
 		float exposure, saturation, red_gain, cyan_gain, shoulder, white_red, white_cyan;
 		d2ds_anaglyph_params(&exposure, &saturation, &red_gain, &cyan_gain, &shoulder, &white_red, &white_cyan);
-		if ((saturation < 0.999f) != g_saturation_step)
-			build_program(saturation < 0.999f);
-		glUseProgram(g_prog);
+		/* the cockpit's depth, per eye, in pixels of a 1920 wide screen;
+		 * the swapped eyes swap its direction too */
+		float shift = 0;
+		if (whole && t.stereo && !g_menu_frame)
+			shift = d2ds_anaglyph_cockpit_shift() * float(t.w) / 1920 * (d2ds_anaglyph_swap_eyes() ? -1 : 1);
+		use_program(shift != 0);
 		glUniform1f(u_stereo, t.stereo ? 1.0f : 0.0f);
 		glUniform1f(u_flat, whole ? 1.0f : 0.0f);
+		glUniform1f(u_shift, shift);
 		glUniform4f(u_rect, t.rect[0], t.rect[1], t.rect[2], t.rect[3]);
 		glUniform1f(u_exposure, exposure);
-		glUniform1f(u_saturation, saturation);
+		glUniformMatrix3fv(u_dubois_l, 1, GL_FALSE, dubois(dubois_left, saturation).m);
+		glUniformMatrix3fv(u_dubois_r, 1, GL_FALSE, dubois(dubois_right, saturation).m);
 		glUniform3f(u_gain, red_gain, cyan_gain, cyan_gain);
 		glUniform3f(u_cap, white_red, white_cyan, white_cyan);
 		/* the soft curve's knee, max(gain / cap - 1, 0), once per frame */
@@ -609,7 +661,10 @@ bool d2ds_stereo_present(const int which, const EGLSurface surf, const EGLSurfac
 	t.active = false;
 	if (g_cur == which)
 		g_cur = -1;
-	return composite(t, surf, !t.inline_pass, true, back_draw, back_read);
+	const bool done = composite(t, surf, !t.inline_pass, true, back_draw, back_read);
+	if (which == 0)
+		g_menu_frame = false;
+	return done;
 }
 
 bool d2ds_stereo_present_current(const int which)

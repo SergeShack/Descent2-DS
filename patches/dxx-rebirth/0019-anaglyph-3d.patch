@@ -116,7 +116,7 @@ index d593502..6af75e7 100644
  	}
  	}
 diff --git a/similar/main/menu.cpp b/similar/main/menu.cpp
-index d908655..6270ae4 100644
+index d908655..74b68a5 100644
 --- a/similar/main/menu.cpp
 +++ b/similar/main/menu.cpp
 @@ -113,6 +113,18 @@ void d2ds_stick_set_invert_pitch(bool invert);
@@ -130,7 +130,7 @@ index d908655..6270ae4 100644
 +void d2ds_anaglyph_menu_set(const int *v);
 +static int d2ds_anaglyph_value(const int i)
 +{
-+	int v[8];
++	int v[9];
 +	d2ds_anaglyph_menu_get(v);
 +	return v[i];
 +}
@@ -138,7 +138,7 @@ index d908655..6270ae4 100644
  #ifdef __ANDROID__
  /* Descent2-DS (android_main.cpp): opens the app's game data screen. */
  void d2ds_open_data_folder();
-@@ -2156,10 +2168,25 @@ void hud_config()
+@@ -2156,10 +2168,26 @@ void hud_config()
  #if DXX_USE_SECOND_SCREEN
  #define D2DS_LAYOUT_GRAPHICS_MENU(VERB)	\
  	DXX_MENUITEM(VERB, CHECK, "Cockpit on top screen", opt_gr_d2ds_cockpit_top, d2ds_layout() == 1)	\
@@ -153,6 +153,7 @@ index d908655..6270ae4 100644
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph eye separation", opt_gr_d2ds_anaglyph_separation, d2ds_anaglyph_value(1), 0, 9)	\
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph convergence", opt_gr_d2ds_anaglyph_convergence, d2ds_anaglyph_value(2), 0, 9)	\
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph map depth", opt_gr_d2ds_anaglyph_map_depth, d2ds_anaglyph_value(3), 0, 9)	\
++	DXX_MENUITEM(VERB, SLIDER, "Anaglyph cockpit depth", opt_gr_d2ds_anaglyph_cockpit, d2ds_anaglyph_value(8), 0, 10)	\
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph brightness", opt_gr_d2ds_anaglyph_brightness, d2ds_anaglyph_value(4), 0, 24)	\
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph color", opt_gr_d2ds_anaglyph_colour, d2ds_anaglyph_value(5), 0, 10)	\
 +	DXX_MENUITEM(VERB, SLIDER, "Anaglyph white limit", opt_gr_d2ds_anaglyph_white, d2ds_anaglyph_value(6), 0, 15)	\
@@ -164,7 +165,7 @@ index d908655..6270ae4 100644
  
  struct graphics_config_menu_items
  {
-@@ -2235,6 +2262,17 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
+@@ -2235,6 +2263,18 @@ window_event_result graphics_config_menu::event_handler(const d_event &event)
  				m[opt_filter_anisotropy].value = 0;
  				window_create<passive_messagebox>(menu_title{TXT_ERROR}, menu_subtitle{"Anisotropic Filtering not\nsupported by your hardware/driver."}, TXT_OK, grd_curscreen->sc_canvas);
  			}
@@ -173,15 +174,52 @@ index d908655..6270ae4 100644
 +			/* Descent2-DS: anaglyph 3D applies at once (the next frame) and is saved. */
 +			else if (citem >= opt_gr_d2ds_anaglyph && citem <= opt_gr_d2ds_anaglyph_swap)
 +			{
-+				const int v[8]{m[opt_gr_d2ds_anaglyph].value, m[opt_gr_d2ds_anaglyph_separation].value,
++				const int v[9]{m[opt_gr_d2ds_anaglyph].value, m[opt_gr_d2ds_anaglyph_separation].value,
 +					m[opt_gr_d2ds_anaglyph_convergence].value, m[opt_gr_d2ds_anaglyph_map_depth].value,
 +					m[opt_gr_d2ds_anaglyph_brightness].value, m[opt_gr_d2ds_anaglyph_colour].value,
-+					m[opt_gr_d2ds_anaglyph_white].value, m[opt_gr_d2ds_anaglyph_swap].value};
++					m[opt_gr_d2ds_anaglyph_white].value, m[opt_gr_d2ds_anaglyph_swap].value,
++					m[opt_gr_d2ds_anaglyph_cockpit].value};
 +				d2ds_anaglyph_menu_set(v);
 +			}
  #endif
  			break;
  		}
+diff --git a/similar/main/newmenu.cpp b/similar/main/newmenu.cpp
+index e8aa9f9..1e7d1fd 100644
+--- a/similar/main/newmenu.cpp
++++ b/similar/main/newmenu.cpp
+@@ -43,6 +43,15 @@ COPYRIGHT 1993-1999 PARALLAX SOFTWARE CORPORATION.  ALL RIGHTS RESERVED.
+ #include "game.h"
+ #include "text.h"
+ #include "newmenu.h"
++
++#if DXX_USE_OGL && DXX_USE_SECOND_SCREEN
++/* Descent2-DS anaglyph 3D (anaglyph.cpp): a frame with a menu keeps the
++ * cockpit and HUD in the plane of the screen, as the menu. */
++void d2ds_stereo_menu_frame();
++#else
++static void d2ds_stereo_menu_frame() {}
++#endif
++
+ #include "pcx.h"
+ #include "u_mem.h"
+ #include "mouse.h"
+@@ -1524,6 +1533,7 @@ static void newmenu_create_structure(newmenu_layout &menu, const grs_font &cv_fo
+ 
+ static window_event_result newmenu_draw(newmenu *menu)
+ {
++	d2ds_stereo_menu_frame();
+ 	auto &menu_canvas = menu->w_canv;
+ 	grs_canvas &scrn_canvas = grd_curscreen->sc_canvas;
+ 	int th{0}, ty, sx, sy;
+@@ -2095,6 +2105,7 @@ namespace {
+ 
+ static window_event_result listbox_draw(listbox *lb)
+ {
++	d2ds_stereo_menu_frame();
+ 	if (lb->swidth != SWIDTH || lb->sheight != SHEIGHT || lb->fntscalex != FNTScaleX || lb->fntscaley != FNTScaleY)
+ 		lb->create_structure();
+ 
 diff --git a/similar/main/render.cpp b/similar/main/render.cpp
 index fbc695e..49f514a 100644
 --- a/similar/main/render.cpp

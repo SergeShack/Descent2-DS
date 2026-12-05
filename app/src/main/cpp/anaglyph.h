@@ -21,6 +21,9 @@ bool d2ds_stereo_begin_current(int which);	/* the size of the current draw surfa
 bool d2ds_stereo_eye(int eye, int x, int y, int w, int h);
 /* After both eyes: back to R, where the rest of the frame is drawn flat. */
 void d2ds_stereo_eyes_done(int x, int y, int w, int h);
+/* A menu is drawn in this frame of the top screen: its cockpit and HUD stay
+ * in the plane of the screen, as the menu. */
+void d2ds_stereo_menu_frame();
 /* Sets the width of lines (pixels, within what the GPU draws) and gives
  * the previous one, to set back. */
 float d2ds_stereo_line_width(float w);
