@@ -17,6 +17,7 @@
  */
 #include "dxxsconf.h"
 #include "second_screen_bridge.h"
+#include "anaglyph.h"
 
 #include <SDL.h>
 #include <android/log.h>
@@ -721,6 +722,7 @@ void draw_bottom(int w, int h)
 		g_canvas_w = w;
 		g_canvas_h = h;
 	}
+	d2ds_stereo_begin(1, w, h);	/* anaglyph on: drawn into eye buffers (anaglyph.cpp) */
 	glClearColor(0, 0, 0, 1);
 	glClear(GL_COLOR_BUFFER_BIT | GL_DEPTH_BUFFER_BIT);
 	if (!GAME_FONT || !MEDIUM2_FONT)
@@ -844,26 +846,28 @@ void d2ds_second_screen_after_swap()
 	}
 
 	int w = 0, h = 0;
-	if (!d2ds_bottom_begin(&w, &h))
-		return;
-	GLint vp[4];
-	glGetIntegerv(GL_VIEWPORT, vp);
-	const unsigned saved_w = dcx::last_width, saved_h = dcx::last_height;
-	dcx::last_width = w;
-	dcx::last_height = h;
-	glViewport(0, 0, w, h);
+	if (d2ds_bottom_begin(&w, &h)) {
+		GLint vp[4];
+		glGetIntegerv(GL_VIEWPORT, vp);
+		const unsigned saved_w = dcx::last_width, saved_h = dcx::last_height;
+		dcx::last_width = w;
+		dcx::last_height = h;
+		glViewport(0, 0, w, h);
 
-	draw_bottom(w, h);
+		draw_bottom(w, h);
 
-	glViewport(vp[0], vp[1], vp[2], vp[3]);
-	dcx::last_width = saved_w;
-	dcx::last_height = saved_h;
-	d2ds_bottom_end();
+		glViewport(vp[0], vp[1], vp[2], vp[3]);
+		dcx::last_width = saved_w;
+		dcx::last_height = saved_h;
+		d2ds_bottom_end();
 
-	g_bottom_frames++;
-	if (now - g_bfps_t0 >= 1000) {
-		g_bottom_fps = g_bottom_frames * 1000.0f / float(now - g_bfps_t0);
-		g_bottom_frames = 0;
-		g_bfps_t0 = now;
+		g_bottom_frames++;
+		if (now - g_bfps_t0 >= 1000) {
+			g_bottom_fps = g_bottom_frames * 1000.0f / float(now - g_bfps_t0);
+			g_bottom_frames = 0;
+			g_bfps_t0 = now;
+		}
 	}
+	/* the top screen's next frame: into eye buffers while the anaglyph is on */
+	d2ds_stereo_begin_current(0);
 }

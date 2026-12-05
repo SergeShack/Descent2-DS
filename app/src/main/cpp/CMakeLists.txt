@@ -91,7 +91,7 @@ target_include_directories(dxx_common PRIVATE ${GEN} ${DXX}/common/include ${DXX
 target_link_libraries(dxx_common PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static)
 
 add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp vers_id_android.cpp
-  second_screen_bridge.cpp second_screen_draw.cpp gyro.cpp)
+  second_screen_bridge.cpp second_screen_draw.cpp gyro.cpp anaglyph.cpp)
 target_compile_options(main PRIVATE ${DXX_FLAGS})
 # DXX_USE_SECOND_SCREEN: the bottom screen of the Duo Lite (patch 0010 + second_screen_*.cpp).
 set(D2DS_VERSION "dev" CACHE STRING "Descent2-DS version (from app/build.gradle.kts)")
@@ -106,7 +106,7 @@ set_source_files_properties(${DXX}/similar/misc/physfsx.cpp PROPERTIES
 # The engine's main() becomes d2x_engine_main(); android_main.cpp is SDL_main.
 set_source_files_properties(${DXX}/similar/main/inferno.cpp PROPERTIES
   COMPILE_DEFINITIONS "DXX_SHAREPATH=\"/nonexistent/d2x-rebirth/\";DXX_git_commit=android;DXX_git_describe=d2ds;SDL_MAIN_HANDLED;main=d2x_engine_main")
-target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static GLESv1_CM EGL android log)
+target_link_libraries(main PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static GLESv1_CM GLESv2 EGL android log)
 target_link_options(main PRIVATE "-Wl,-z,max-page-size=16384")
 # Not linked (dlopen), but built and packaged with the APK.
 add_dependencies(main ADLMIDI_shared)

@@ -14,6 +14,7 @@
  * UI thread is never blocked by it.
  */
 #include "second_screen_bridge.h"
+#include "anaglyph.h"
 
 #include <EGL/egl.h>
 #include <android/log.h>
@@ -182,6 +183,12 @@ fail:
 
 void d2ds_bottom_end()
 {
+	/* With the anaglyph on, the composite pass draws and swaps, then gives
+	 * the context back to SDL's surfaces. */
+	if (d2ds_stereo_present(1, g_surf, g_top_draw, g_top_read)) {
+		pthread_mutex_unlock(&g_lock);
+		return;
+	}
 	if (!eglSwapBuffers(g_dpy, g_surf)) {
 		LOG("second screen: eglSwapBuffers 0x%x", eglGetError());
 		eglMakeCurrent(g_dpy, g_top_draw, g_top_read, g_ctx);
