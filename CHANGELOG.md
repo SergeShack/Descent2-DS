@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 1.2.1
 
 ### Features
 
@@ -8,6 +8,11 @@
   the description of a save, whichever screen the game was started from.
   The picture moves up while the keyboard would cover the field. Back closes
   the keyboard; a tap on the field brings it back.
+
+### Notes
+
+- Building from a fresh checkout works again: `fetch-deps.sh` gets the
+  DXX-Rebirth commit that the patches are made against, not its latest one.
 
 ## 1.2.0
 
