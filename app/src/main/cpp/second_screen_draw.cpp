@@ -17,6 +17,7 @@
  */
 #include "dxxsconf.h"
 #include "second_screen_bridge.h"
+#include "text_input.h"
 #include "anaglyph.h"
 
 #include <SDL.h>
@@ -811,6 +812,7 @@ void d2ds_second_screen_after_swap()
 {
 	const uint32_t now = d2ds_now_ms();
 	escort_gamepad();
+	d2ds_text_input_after_swap();
 	/* With the status bar on the bottom, the top shows the full view without a
 	 * cockpit (F3 would bring one back; it is switched to full screen again). */
 	/* Cockpit on top: switched to the full cockpit once when that layout is

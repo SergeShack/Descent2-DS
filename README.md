@@ -155,6 +155,9 @@ primary and secondary weapons. While the Guide-Bot menu is open, its commands
 are buttons on the bottom screen; on the gamepad the D-pad selects, A chooses
 and B closes.
 
+Android's on-screen keyboard opens on text fields, such as the pilot name and
+the description of a save. Back closes it, a tap on the field brings it back.
+
 Gyro aiming turns the ship with the handheld, on top of the sticks. Options >
 Controls has it on/off, its sensitivity (50-300%) and a pitch invert;
 *Invert Y (stick)* there inverts the right stick.

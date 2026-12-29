@@ -1,5 +1,14 @@
 # Changelog
 
+## Unreleased
+
+### Features
+
+- The on-screen keyboard opens on text fields, such as the pilot name and
+  the description of a save, whichever screen the game was started from.
+  The picture moves up while the keyboard would cover the field. Back closes
+  the keyboard; a tap on the field brings it back.
+
 ## 1.2.0
 
 ### Features

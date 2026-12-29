@@ -91,7 +91,7 @@ target_include_directories(dxx_common PRIVATE ${GEN} ${DXX}/common/include ${DXX
 target_link_libraries(dxx_common PRIVATE SDL2::SDL2 SDL2_mixer::SDL2_mixer SDL2_image::SDL2_image physfs-static)
 
 add_library(main SHARED ${D2X_SRC} $<TARGET_OBJECTS:dxx_common> android_main.cpp vers_id_android.cpp
-  second_screen_bridge.cpp second_screen_draw.cpp gyro.cpp anaglyph.cpp)
+  second_screen_bridge.cpp second_screen_draw.cpp gyro.cpp anaglyph.cpp text_input.cpp)
 target_compile_options(main PRIVATE ${DXX_FLAGS})
 # DXX_USE_SECOND_SCREEN: the bottom screen of the Duo Lite (patch 0010 + second_screen_*.cpp).
 set(D2DS_VERSION "dev" CACHE STRING "Descent2-DS version (from app/build.gradle.kts)")

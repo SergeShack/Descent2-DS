@@ -24,6 +24,8 @@ public class GameActivity extends SDLActivity {
     static volatile GameActivity instance;
     private DualScreen dual;
     private boolean stopped;
+    private volatile boolean topResumed = Build.VERSION.SDK_INT < Build.VERSION_CODES.Q;
+    private volatile boolean keyboardVisible, keyboardCameUp;
 
     @Override protected String[] getLibraries() {
         // ADLMIDI is dlopen()ed by the engine; loading it here first makes that lookup trivial.
@@ -55,8 +57,15 @@ public class GameActivity extends SDLActivity {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R
                     && insets.isVisible(WindowInsets.Type.systemBars()))
                 v.post(this::keepFullscreen);
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                keyboardVisible = insets.isVisible(WindowInsets.Type.ime());
+                if (keyboardVisible) keyboardCameUp = true;
+            }
+            v.post(this::keepTextFieldVisible);
             return v.onApplyWindowInsets(insets);
         });
+        // Also when the text field moves with the keyboard already up.
+        mLayout.getViewTreeObserver().addOnGlobalLayoutListener(this::keepTextFieldVisible);
         DualScreen.companionClass = CompanionActivity.class;
         dual = new DualScreen(this);
         Log.e(DualScreen.TAG, "GameActivity on display " + getWindowManager().getDefaultDisplay().getDisplayId()
@@ -152,6 +161,43 @@ public class GameActivity extends SDLActivity {
                     | View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION | View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                     | View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
         }
+    }
+
+    /** True while this screen, not the bottom one, has the system's focus. */
+    @Override public void onTopResumedActivityChanged(boolean isTopResumedActivity) {
+        super.onTopResumedActivityChanged(isTopResumedActivity);
+        topResumed = isTopResumedActivity;
+    }
+
+    /**
+     * Called by the engine (text_input.cpp) with every request for the on-screen
+     * keyboard. Android shows it only for the screen that has the focus, so this
+     * one takes it if the bottom screen had it. Returns whether the keyboard has
+     * come up since the call for a new field.
+     */
+    @SuppressWarnings("unused")
+    public boolean prepareKeyboard(boolean newField) {
+        if (newField) keyboardCameUp = keyboardVisible;
+        if (!keyboardCameUp && !topResumed) runOnUiThread(() -> dual.focusGame());
+        return keyboardCameUp;
+    }
+
+    /**
+     * While the on-screen keyboard is up, the picture is moved up just enough to
+     * show the text field above it. SDL's text view lies over the engine's field
+     * (text_input.cpp). The surface keeps its size, and touches follow it.
+     */
+    private void keepTextFieldVisible() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.R || mLayout == null) return;
+        WindowInsets insets = getWindow().getDecorView().getRootWindowInsets();
+        View field = mTextEdit;
+        int shift = 0;
+        if (insets != null && field != null && insets.isVisible(WindowInsets.Type.ime())) {
+            int margin = mLayout.getHeight() / 40;
+            int visible = mLayout.getHeight() - insets.getInsets(WindowInsets.Type.ime()).bottom;
+            shift = Math.max(0, field.getBottom() + margin - visible);
+        }
+        if (mLayout.getTranslationY() != -shift) mLayout.setTranslationY(-shift);
     }
 
     /** Options > Game data folder in the engine (android_main.cpp); any thread. */

@@ -83,6 +83,23 @@ public final class DualScreen {
         }
     }
 
+    /** Moves the system's focus from the bottom screen to the game's. */
+    public void focusGame() {
+        if (gone() || !onGameDisplay()) return;
+        ActivityManager am = game.getSystemService(ActivityManager.class);
+        if (am == null) return;
+        for (ActivityManager.AppTask t : am.getAppTasks()) {
+            try {
+                if (t.getTaskInfo().taskId != game.getTaskId()) continue;
+                Log.e(TAG, "taking the focus for the keyboard");
+                t.moveToFront();
+            } catch (RuntimeException e) {
+                Log.e(TAG, "could not take the focus", e);
+            }
+            return;
+        }
+    }
+
     /** Call from onResume / onConfigurationChanged (posted), with stopped = the activity's stop state. */
     public void ensureCompanion(String reason, boolean stopped) { ensureCompanion(reason, stopped, 0); }
 
