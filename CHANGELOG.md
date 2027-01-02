@@ -1,5 +1,17 @@
 # Changelog
 
+## 1.2.2
+
+### Fixes
+
+- The top screen no longer turns lighter after a text field closes. Black
+  became dark grey over the whole picture when the field had been used with
+  the buttons.
+- The jukebox plays MP3 and FLAC files. It listed them before, but could not
+  load them.
+- With the jukebox in continuous order, level music also starts when no
+  briefing music is set.
+
 ## 1.2.1
 
 ### Features

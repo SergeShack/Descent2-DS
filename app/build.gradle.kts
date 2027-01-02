@@ -27,7 +27,7 @@ val copyLicenses by tasks.registering(Copy::class) {
 tasks.named("preBuild") { dependsOn(copyLicenses) }
 
 /* the one place for the app version: versionName and the engine (main menu, log) */
-val d2dsVersion = "1.2.1"
+val d2dsVersion = "1.2.2"
 
 android {
     namespace = "io.github.sergeshack.descent2ds"
@@ -39,7 +39,7 @@ android {
         applicationId = "io.github.sergeshack.descent2ds"
         minSdk = 26
         targetSdk = 34
-        versionCode = 121
+        versionCode = 122
         versionName = d2dsVersion
         ndk { abiFilters += listOf("arm64-v8a") }
         externalNativeBuild {
