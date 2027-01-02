@@ -1,0 +1,13 @@
+diff --git a/similar/main/songs.cpp b/similar/main/songs.cpp
+--- a/similar/main/songs.cpp
++++ b/similar/main/songs.cpp
+@@ -887,7 +887,8 @@
+ 				{
+ 					static level_song_number last_songnum{level_song_number::None};
+ 
+-					if (Song_playing >= song_number::first_level_song)
++					// song_number::None is UINT_MAX: no song (e.g. after a briefing without music) is not a level song
++					if (Song_playing != song_number::None && Song_playing >= song_number::first_level_song)
+ 						return;
+ 
+ 					// As soon as we start a new level, go to next track
