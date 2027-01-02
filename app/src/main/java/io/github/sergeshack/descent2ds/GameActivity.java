@@ -51,6 +51,9 @@ public class GameActivity extends SDLActivity {
         }
         super.onCreate(savedInstanceState);
         instance = this;
+        // When the game's view takes the focus back from the text field after D-pad or key
+        // input, Android draws its focus highlight, a translucent light layer, over the picture.
+        if (mSurface != null) mSurface.setDefaultFocusHighlightEnabled(false);
         keepFullscreen();
         getWindow().getDecorView().setOnApplyWindowInsetsListener((v, insets) -> {
             // The bars come back whenever focus is on the other display; hide them again.
